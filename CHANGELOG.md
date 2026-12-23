@@ -2,6 +2,61 @@
 
 All notable changes to this project are documented in this file.
 
+## 2.8.0 - 2026-12-23
+
+### Added
+- Support for Minecraft `26.4.x`.
+
+### Changed
+- Ported all screens and the profiler HUD to the `26.4` rendering API, where the mouse position comes from `GuiGraphicsExtractor` instead of method parameters.
+- `26.4.x` needs Fabric Loader `>= 0.20.0` because Fabric API requires it there. The other Minecraft versions stay at `>= 0.19.3`.
+- Your own chat messages are no longer screened.
+- `rules.json` moves to schema version `5`. Existing files are migrated in place: only the untouched old defaults of the coercion pattern and the `100 safe` phrase are replaced, custom values stay.
+- The review threshold in the runtime settings now goes from `5` to `50` in steps of `5`.
+- The update check asks for the exact Minecraft version and its base version, and only reports versions that are really newer.
+- Updated the build toolchain and dependencies: Gradle `9.9.4`, Fabric Loom `1.20.2`, Fabric API `0.170.1+26.4.1`, `0.170.0+26.3`, `0.161.2+26.2` and `0.155.5+26.1.2`, and Mod Menu `22.0.0-rc.3`, `21.0.3` and `20.0.5`.
+
+### Fixed
+
+Chat and alerts:
+- Hypixel private messages (`From [MVP+] Name: ...`) never reached the scam pipeline because only `From:` was recognized.
+- Player lines with a tag behind the name, a tag that contains spaces, a one- or two-letter name, or a colon in signed chat were dropped.
+- Stored and exported messages lost everything before a colon the player typed.
+- Blacklist warnings showed score `0` and `BLACKLIST_MATCH` instead of the stored score and reason.
+- The mute filter could hide ScamScreener's own warnings, did not see through color codes, ignored upper and lower case only for ASCII letters, and skipped lines above 512 characters.
+- `/ss review player` missed signed chat messages and reused an old snapshot.
+- The `[Open Hub]` action did nothing, and the update notice got lost during a server switch.
+
+Detection:
+- Phrases and rules with apostrophes, contractions or umlauts could never match, and custom patterns were case-sensitive.
+- The strongest matching phrase of a category now counts instead of the most similar one, and `100 safe` no longer matches unrelated text.
+- Signals with a score of `0` still added their reasons, and a review threshold of `0` flagged every message.
+- A failing stage no longer stops the evaluation of a message.
+- The behavior, funnel and trend stores kept senders that went silent and got stuck after the system clock was set back.
+
+Files:
+- An unreadable config is kept as `<name>.json.broken` instead of being overwritten with defaults, and config files are replaced atomically.
+- A single emoji that was cut in half blocked every later save of `review.json` and the training export.
+- An invalid pattern in `rules.json` or a `null` reason in `review.json` crashed the game at start, and a huge context window ran out of memory.
+- The v1 import kept only one player without a name, reset edited scores and reasons to those of the older text file, and deleted files it could not read.
+- Players who share a name replaced or removed each other in the blacklist, and list updates dropped the UUID or the name.
+- Reloading trimmed the review queue to the previous capacity, and case ids were reused after the queue was cleared.
+
+Screens:
+- Buttons no longer overlap or leave the window at any GUI scale, and long texts are cut to the space they have.
+- Search texts, filters, typed names and reasons, and the selection survive resizing the window and returning from another screen.
+- Auto-capture was shown as on while one of its two settings was off, and lowering the queue capacity deleted stored cases.
+- Advanced settings can be set back to their default value.
+- Case review: messages behind the screen edge are reachable, added messages are sorted by time without duplicates, saving an alert twice updates its case, and dismissing an empty new case stores nothing.
+- Blacklist score buttons lowered higher scores and dropped the source of the entry.
+- `/ss blacklist add` had no effect on whitelisted players, and UUIDs without dashes were treated as names.
+
+Training Hub and profiler:
+- Uploads, the update check and name lookups no longer wait forever for a server that does not answer, and rate-limited uploads are no longer retried.
+- An upload whose cases are all held back by the content rules of the Training Hub was reported as failed and sent again. It now shows as received and held back for a moderator check.
+- Exported stage reasons no longer contain UUIDs.
+- The profiler counted nested phases twice.
+
 ## 2.7.0 - 2026-11-01
 
 ### Added

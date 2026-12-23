@@ -13,8 +13,7 @@ Training selbst passiert **nicht im Mod** und **nicht beim Spieler**, sondern be
 
 - Spieler:
   - markiert Cases im Review
-  - exportiert eine JSONL-Datei
-  - laedt die Datei im Training Hub hoch (`server/`)
+  - laedt die Cases aus dem Mod in den Training Hub hoch oder exportiert nur die JSONL-Datei
 - Dev:
   - greift im Training Hub auf Uploads zu
   - trainiert/tuned ContextStage und feste Stage-Gewichte
@@ -39,15 +38,15 @@ Keine Arrays ueber mehrere Zeilen.
 {
   "format": "training_case_v2",
   "schemaVersion": 2,
-  "caseId": "case_000001",
+  "caseId": "case.3f2a.review-1",
   "caseData": {
     "label": "risk",
     "messages": [
       {
         "index": 0,
+        "role": "other",
         "text": "add me on discord",
-        "sourceType": "player",
-        "speakerRole": "other",
+        "source": "player",
         "trigger": true,
         "caseRole": "signal",
         "signalTagIds": ["external_platform"],
@@ -57,15 +56,23 @@ Keine Arrays ueber mehrere Zeilen.
     "caseSignalTagIds": ["external_platform"]
   },
   "observedPipeline": {
-    "scoreAtCapture": 25,
+    "scoreAtCapture": 18,
     "outcomeAtCapture": "review",
-    "decidedByStageId": "stage.rule",
+    "decidedByStageId": "stage.unknown",
     "stageResults": [
       {
         "stageId": "stage.rule",
-        "decision": "pass",
-        "scoreDelta": 20,
+        "outcome": "pass",
+        "score": 8,
+        "reason": "External platform push: \"add me on discord\"",
         "reasonIds": ["rule.external_platform"]
+      },
+      {
+        "stageId": "stage.similarity",
+        "outcome": "pass",
+        "score": 10,
+        "reason": "SIM_EXTERNAL_PLATFORM matched \"add me on discord\" at 1.00",
+        "reasonIds": ["similarity.sim_external_platform"]
       }
     ]
   },
@@ -95,9 +102,15 @@ Keine Arrays ueber mehrere Zeilen.
 ## Feld-Erklaerung
 
 - `caseId`
-  - neutral, stabil, export-sequenziell (`case_000001`, ...)
+  - stabil ueber mehrere Exporte: `case.<Client-ID>.<Review-ID>` (z. B. `case.3f2a.review-1`)
 - `caseData.messages[].mappingIds`
   - stabile IDs fuer feste Stage-Hinweise (`stage.*::reason.*`)
+- `observedPipeline.decidedByStageId`
+  - nur gesetzt, wenn eine Stage direkt entschieden hat, sonst `stage.unknown`
+- `observedPipeline.stageResults[]`
+  - ein Eintrag je gelaufener Stage, auch ohne Treffer (`score` 0); das Beispiel zeigt nur zwei davon
+- `observedPipeline.stageResults[].reason`
+  - lesbarer Text der Stage, UUIDs sind entfernt
 - `observedPipeline.stageResults[].reasonIds`
   - stabile maschinenlesbare Rule/Signal-IDs
 - `supervision.contextStage`
@@ -139,8 +152,9 @@ Legacy-Strings werden beim Laden normalisiert, damit alte Reviews weiter nutzbar
 
 ## Dev-Workflow im IDE
 
-1. Spieler exportiert Cases (`Export for Dev` oder `/scamscreener review export`).
-2. Spieler meldet sich im Training Hub an und laedt `training-cases-v2.jsonl` hoch.
+1. Spieler laedt die Cases ueber `Contribute Training Data` anonym in den Training Hub hoch,
+   oder exportiert sie nur lokal mit `/scamscreener review export`.
+2. Dev holt sich die Uploads aus dem Training Hub.
 3. Dev legt die final geprueften Exporte in `trainingdata/` (rekursiv, beliebige Unterordner).
 4. Dev startet den Autotuner:
    - Dry run:

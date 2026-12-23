@@ -52,4 +52,19 @@ class TrainingCaseMappingsTest {
         assertTrue(TrainingCaseMappings.optionsForStageResults(List.of(legacyResult)).isEmpty());
         assertEquals("", TrainingCaseMappings.normalizeSelectionId("stage.trend::trend.wave_escalation"));
     }
+
+    @Test
+    void aSemicolonInsideALinkDoesNotShiftTheReasonLabels() {
+        List<TrainingCaseMappings.MappingOption> options = TrainingCaseMappings.optionsForStageResults(List.of(StageResult.of(
+            "RuleStage",
+            "stage.rule",
+            Stage.Decision.PASS,
+            45,
+            "Suspicious link: \"https://example.com/a?x=1;y=2\"; Upfront payment wording: \"pay first\"",
+            List.of("rule.suspicious_link", "rule.upfront_payment")
+        )));
+
+        assertTrue(options.get(0).label().contains("https://example.com/a?x=1;y=2"), options.get(0).label());
+        assertTrue(options.get(1).label().contains("pay first"), options.get(1).label());
+    }
 }

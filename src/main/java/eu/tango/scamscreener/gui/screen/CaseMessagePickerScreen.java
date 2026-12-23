@@ -38,7 +38,8 @@ public final class CaseMessagePickerScreen extends BaseScreen {
 
     @Override
     protected void init() {
-        int contentWidth = Math.min(620, Math.max(360, this.width - 40));
+        String playerFilter = playerFilterField == null ? initialPlayerFilter : playerFilterField.getValue();
+        int contentWidth = Math.min(620, this.width - 40);
         int contentX = centeredX(contentWidth);
         int controlsY = CONTENT_TOP + 24;
 
@@ -53,8 +54,8 @@ public final class CaseMessagePickerScreen extends BaseScreen {
             )
         );
         playerFilterField.setMaxLength(64);
-        playerFilterField.setSuggestion("Filter by player name...");
-        playerFilterField.setValue(initialPlayerFilter);
+        playerFilterField.setHint(Component.literal("Filter by player name..."));
+        playerFilterField.setValue(playerFilter);
         playerFilterField.setResponder(value -> reloadRows());
 
         int listY = controlsY + ROW_HEIGHT;
@@ -99,10 +100,9 @@ public final class CaseMessagePickerScreen extends BaseScreen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-        int left = centeredX(Math.min(620, Math.max(360, this.width - 40)));
-        drawLine(context, left, CONTENT_TOP, "Pick cached chat lines, filter by player, then add one, all visible, or the latest 10 visible.");
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        int left = centeredX(Math.min(620, this.width - 40));
+        drawLine(context, left, CONTENT_TOP, "Filter by player, then add one line, all visible lines or the latest 10.");
         if (listWidget != null) {
             listWidget.render(context, this.font, mouseX, mouseY);
         }
@@ -175,7 +175,7 @@ public final class CaseMessagePickerScreen extends BaseScreen {
 
         if (listWidget != null) {
             listWidget.setRows(visibleEntries);
-            listWidget.setSelectedIndex(indexOf(selected));
+            listWidget.restoreSelection(indexOf(selected));
         }
         updateActionState();
     }
@@ -207,7 +207,7 @@ public final class CaseMessagePickerScreen extends BaseScreen {
     ) {
         String header = row.displaySender() + " | " + row.sourceLabel();
         context.text(textRenderer, Component.literal(header), x, y, opaqueColor(0xFFFFFF));
-        context.text(textRenderer, Component.literal(compact(row.cleanText(), 84)), x, y + 11, opaqueColor(0xCCCCCC));
+        context.text(textRenderer, Component.literal(fit(row.cleanText(), width)), x, y + 11, opaqueColor(0xCCCCCC));
     }
 
     private int indexOf(RecentChatCache.CachedChatMessage selected) {
@@ -230,13 +230,5 @@ public final class CaseMessagePickerScreen extends BaseScreen {
 
     private String currentPlayerFilter() {
         return playerFilterField == null ? "" : playerFilterField.getValue();
-    }
-
-    private static String compact(String value, int maxLength) {
-        if (value == null || value.isBlank()) {
-            return "";
-        }
-
-        return value.length() <= maxLength ? value : value.substring(0, Math.max(0, maxLength - 3)) + "...";
     }
 }

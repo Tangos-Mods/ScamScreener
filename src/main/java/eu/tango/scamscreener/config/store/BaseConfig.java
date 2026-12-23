@@ -11,6 +11,7 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 /**
  * Shared JSON-backed base class for file-based config stores.
@@ -116,11 +117,26 @@ public abstract class BaseConfig<T> {
             }
         } catch (IOException | JsonParseException exception) {
             ScamScreenerMod.LOGGER.warn("Failed to read config from {}. Falling back to defaults.", path, exception);
+            if (!moveUnreadableFileAside()) {
+                return createDefault();
+            }
         }
 
         T defaultValue = createDefault();
         writeSerializedValueSync(serializeValue(defaultValue));
         return defaultValue;
+    }
+
+    private boolean moveUnreadableFileAside() {
+        Path brokenFile = path.resolveSibling(path.getFileName() + ".broken");
+        try {
+            Files.move(path, brokenFile, StandardCopyOption.REPLACE_EXISTING);
+            ScamScreenerMod.LOGGER.warn("The unreadable config was kept as {}.", brokenFile);
+            return true;
+        } catch (IOException exception) {
+            ScamScreenerMod.LOGGER.warn("Could not move the unreadable config {} aside.", path, exception);
+            return false;
+        }
     }
 
     private String serializeValue(T value) {

@@ -18,7 +18,7 @@ import net.minecraft.network.chat.Component;
  * Blacklist management screen.
  */
 public final class BlacklistScreen extends BaseScreen {
-    private static final int ENTRIES_PER_PAGE = 7;
+    private static final int MAX_ENTRIES_PER_PAGE = 7;
     private static final int SCORE_STEP = 10;
 
     private final BlacklistAccess blacklist;
@@ -32,6 +32,7 @@ public final class BlacklistScreen extends BaseScreen {
     private Button setReasonButton;
     private Button removeButton;
     private EditBox reasonInput;
+    private int entriesPerPage;
     private int page;
     private UUID selectedUuid;
     private String selectedName = "";
@@ -59,14 +60,17 @@ public final class BlacklistScreen extends BaseScreen {
 
     @Override
     protected void init() {
+        String typedReason = reasonInput == null ? null : reasonInput.getValue();
         entryButtons.clear();
         pageEntries.clear();
 
         int buttonWidth = Math.min(420, Math.max(220, this.width - 30));
         int x = centeredX(buttonWidth);
         int y = 34;
+        // Leave room for the three rows below the list, the selection text and the footer.
+        entriesPerPage = Math.clamp((this.height - 150) / ROW_HEIGHT, 1, MAX_ENTRIES_PER_PAGE);
 
-        for (int index = 0; index < ENTRIES_PER_PAGE; index++) {
+        for (int index = 0; index < entriesPerPage; index++) {
             final int indexOnPage = index;
             Button rowButton = addRenderableWidget(
                 Button.builder(Component.literal("-"), button -> selectEntry(indexOnPage))
@@ -122,7 +126,7 @@ public final class BlacklistScreen extends BaseScreen {
                 Component.literal("Reason")
             )
         );
-        reasonInput.setMaxLength(64);
+        reasonInput.setMaxLength(256);
         setReasonButton = addRenderableWidget(
             Button.builder(Component.literal("Save"), button -> applyReasonInput())
                 .bounds(x + inputWidth + DEFAULT_SPLIT_GAP, y, saveButtonWidth, DEFAULT_BUTTON_HEIGHT)
@@ -131,12 +135,13 @@ public final class BlacklistScreen extends BaseScreen {
 
         addBackButton(buttonWidth);
         refreshList();
+        if (typedReason != null) {
+            reasonInput.setValue(typedReason);
+        }
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         context.centeredText(
             this.font,
             Component.literal("Page " + (totalPages == 0 ? 0 : page + 1) + "/" + Math.max(1, totalPages)),
@@ -153,7 +158,7 @@ public final class BlacklistScreen extends BaseScreen {
                 + " | " + safeReason(selected.reason());
         context.centeredText(
             this.font,
-            Component.literal(selectedText),
+            Component.literal(fit(selectedText, this.width - 10)),
             this.width / 2,
             this.height - 42,
             opaqueColor(0xCCCCCC)
@@ -177,7 +182,7 @@ public final class BlacklistScreen extends BaseScreen {
             .toLowerCase(Locale.ROOT)
             .compareTo(displayName(right.playerUuid(), right.playerName()).toLowerCase(Locale.ROOT)));
 
-        totalPages = Math.max(1, (int) Math.ceil(allEntries.size() / (double) ENTRIES_PER_PAGE));
+        totalPages = Math.max(1, (int) Math.ceil(allEntries.size() / (double) entriesPerPage));
         page = Math.max(0, Math.min(page, totalPages - 1));
 
         if (!hasSelection(allEntries)) {
@@ -186,8 +191,8 @@ public final class BlacklistScreen extends BaseScreen {
         }
 
         pageEntries.clear();
-        int start = page * ENTRIES_PER_PAGE;
-        for (int index = 0; index < ENTRIES_PER_PAGE; index++) {
+        int start = page * entriesPerPage;
+        for (int index = 0; index < entriesPerPage; index++) {
             int absoluteIndex = start + index;
             Button button = entryButtons.get(index);
             if (absoluteIndex >= allEntries.size()) {
@@ -203,7 +208,7 @@ public final class BlacklistScreen extends BaseScreen {
         }
 
         if ((selectedUuid == null && selectedName.isBlank()) && !allEntries.isEmpty()) {
-            BlacklistEntry firstEntry = allEntries.get(0);
+            BlacklistEntry firstEntry = allEntries.get(start);
             selectedUuid = firstEntry.playerUuid();
             selectedName = safeName(firstEntry.playerName());
             refreshList();
@@ -252,9 +257,12 @@ public final class BlacklistScreen extends BaseScreen {
             return;
         }
 
-        int updatedScore = Math.max(0, Math.min(100, selected.score() + delta));
-        blacklist.add(selected.playerUuid(), selected.playerName(), updatedScore, selected.reason());
+        // The buttons stop at 100, but do not lower a higher score set by command.
+        int updatedScore = Math.clamp((long) selected.score() + delta, 0, Math.max(100, selected.score()));
+        String typedReason = reasonInput.getValue();
+        blacklist.add(selected.playerUuid(), selected.playerName(), updatedScore, selected.reason(), selected.source());
         refreshList();
+        reasonInput.setValue(typedReason);
     }
 
     private void applyReasonInput() {
@@ -263,7 +271,7 @@ public final class BlacklistScreen extends BaseScreen {
             return;
         }
 
-        blacklist.add(selected.playerUuid(), selected.playerName(), selected.score(), reasonInput.getValue());
+        blacklist.add(selected.playerUuid(), selected.playerName(), selected.score(), reasonInput.getValue(), selected.source());
         refreshList();
     }
 

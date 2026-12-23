@@ -13,6 +13,9 @@ import java.util.Map;
 public final class ModProfilerCore {
     private static final Snapshot EMPTY_SNAPSHOT = new Snapshot(0L, 0L, 0L, 0L, 0L, 0L, 0, 0L, 0L, 0, "", List.of());
 
+    // Chat arrives between two client ticks. Such a sample has no start, only its measured time counts.
+    private static final long BETWEEN_TICKS = -1L;
+
     private final int historyLimit;
     private final ArrayDeque<TickSnapshot> history = new ArrayDeque<>();
     private final LinkedHashMap<String, PhaseAggregate> lifetimePhaseAggregates = new LinkedHashMap<>();
@@ -77,23 +80,21 @@ public final class ModProfilerCore {
             return;
         }
 
-        TickAccumulator tick = ensureActiveTick(Math.max(0L, endNanos - durationNanos));
-        tick.record(normalizeKey(key), normalizeLabel(label, key), durationNanos);
+        ensureActiveTick().record(normalizeKey(key), normalizeLabel(label, key), durationNanos, Math.max(0L, endNanos - durationNanos));
     }
 
     /**
      * Stores a human-readable summary for the current active tick.
      *
      * @param summary the summary text to surface in snapshots
-     * @param nowNanos the current timestamp in nanos
      */
-    public synchronized void recordEventSummary(String summary, long nowNanos) {
+    public synchronized void recordEventSummary(String summary) {
         String normalizedSummary = normalizeSummary(summary);
         if (normalizedSummary.isBlank()) {
             return;
         }
 
-        ensureActiveTick(nowNanos).setEventSummary(normalizedSummary);
+        ensureActiveTick().setEventSummary(normalizedSummary);
     }
 
     /**
@@ -231,12 +232,11 @@ public final class ModProfilerCore {
         return List.copyOf(phaseViews);
     }
 
-    private TickAccumulator ensureActiveTick(long syntheticStartNanos) {
-        if (activeTick != null) {
-            return activeTick;
+    private TickAccumulator ensureActiveTick() {
+        if (activeTick == null) {
+            activeTick = new TickAccumulator(BETWEEN_TICKS);
         }
 
-        activeTick = new TickAccumulator(Math.max(0L, syntheticStartNanos));
         return activeTick;
     }
 
@@ -364,14 +364,22 @@ public final class ModProfilerCore {
     private static final class TickAccumulator {
         private final long startNanos;
         private final LinkedHashMap<String, PhaseAccumulator> phases = new LinkedHashMap<>();
+        private final ArrayDeque<OuterPhase> outerPhases = new ArrayDeque<>();
+        private long measuredNanos;
         private String eventSummary = "";
 
         private TickAccumulator(long startNanos) {
-            this.startNanos = Math.max(0L, startNanos);
+            this.startNanos = startNanos;
         }
 
-        private void record(String key, String label, long durationNanos) {
+        private void record(String key, String label, long durationNanos, long phaseStartNanos) {
             phases.computeIfAbsent(key, ignored -> new PhaseAccumulator(key, label)).record(durationNanos);
+            // Nested phases end first. The enclosing one contains their time, so it replaces them in the total.
+            while (!outerPhases.isEmpty() && outerPhases.getLast().startNanos() >= phaseStartNanos) {
+                measuredNanos -= outerPhases.removeLast().durationNanos();
+            }
+            outerPhases.addLast(new OuterPhase(phaseStartNanos, durationNanos));
+            measuredNanos += durationNanos;
         }
 
         private void setEventSummary(String eventSummary) {
@@ -379,18 +387,19 @@ public final class ModProfilerCore {
         }
 
         private TickSnapshot snapshot(long endNanos) {
-            long totalMeasuredNanos = 0L;
             LinkedHashMap<String, PhaseSample> phaseSamples = new LinkedHashMap<>();
             int order = 0;
             for (PhaseAccumulator accumulator : phases.values()) {
                 PhaseSample sample = accumulator.snapshot(order++);
                 phaseSamples.put(sample.key(), sample);
-                totalMeasuredNanos += sample.totalNanos();
             }
 
-            long tickDurationNanos = Math.max(totalMeasuredNanos, Math.max(0L, endNanos) - startNanos);
-            return new TickSnapshot(tickDurationNanos, totalMeasuredNanos, eventSummary, phaseSamples);
+            long tickDurationNanos = startNanos == BETWEEN_TICKS ? measuredNanos : Math.max(measuredNanos, endNanos - startNanos);
+            return new TickSnapshot(tickDurationNanos, measuredNanos, eventSummary, phaseSamples);
         }
+    }
+
+    private record OuterPhase(long startNanos, long durationNanos) {
     }
 
     private static final class PhaseAccumulator {

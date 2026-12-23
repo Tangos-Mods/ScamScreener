@@ -62,9 +62,7 @@ public final class DebugSettingsScreen extends BaseScreen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         int left = centeredX(defaultButtonWidth());
         drawSectionTitle(context, left, CONTENT_TOP - 18, "Debug");
         drawLine(context, left, CONTENT_TOP - 6, "Debug toggles are stored in local runtime config.");

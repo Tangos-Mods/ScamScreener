@@ -27,13 +27,22 @@ public final class RulesConfigStore extends VersionedConfigStore<RulesConfig> {
 
     @Override
     protected RulesConfig preserveOutdatedValue(RulesConfig outdatedValue, RulesConfig defaultValue) {
-        if (outdatedValue == null || outdatedValue.version() != 3) {
+        if (outdatedValue == null || outdatedValue.version() < 3) {
             return defaultValue;
         }
 
         RulesConfig.RuleStageSettings settings = outdatedValue.ruleStage();
-        if (RulesConfig.RuleStageSettings.V3_EXTERNAL_PLATFORM_PATTERN.equals(settings.getExternalPlatformPattern())) {
+        if (outdatedValue.version() == 3
+            && RulesConfig.RuleStageSettings.V3_EXTERNAL_PLATFORM_PATTERN.equals(settings.getExternalPlatformPattern())) {
             settings.setExternalPlatformPattern(RulesConfig.RuleStageSettings.DEFAULT_EXTERNAL_PLATFORM_PATTERN);
+        }
+        if (RulesConfig.RuleStageSettings.V4_COERCION_THREAT_PATTERN.equals(settings.getCoercionThreatPattern())) {
+            settings.setCoercionThreatPattern(RulesConfig.RuleStageSettings.DEFAULT_COERCION_THREAT_PATTERN);
+        }
+        for (RulesConfig.SimilarityPhrase phrase : outdatedValue.similarityStage().phrases()) {
+            if (phrase != null && "100 safe".equals(phrase.getPhrase()) && phrase.getThreshold() == 0.74) {
+                phrase.setThreshold(0.80);
+            }
         }
         outdatedValue.setVersion(ConfigSchema.RULES.currentVersion());
         return outdatedValue;

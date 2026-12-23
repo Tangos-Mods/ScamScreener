@@ -104,6 +104,7 @@ public final class FunnelStore {
         }
 
         long nowMs = StateStoreSupport.timestamp(chatEvent);
+        stepsBySender.values().removeIf(records -> isExpired(records.peekLast(), nowMs));
         prune(senderKey, nowMs);
         Deque<StepRecord> records = stepsBySender.computeIfAbsent(senderKey, ignored -> new ArrayDeque<>());
         records.addLast(new StepRecord(nowMs, step == null ? FunnelStep.MESSAGE : step, normalizeEvidence(evidence)));
@@ -150,7 +151,7 @@ public final class FunnelStore {
             return;
         }
 
-        while (!records.isEmpty() && nowMs - records.peekFirst().timestampMs() > windowMs) {
+        while (!records.isEmpty() && isExpired(records.peekFirst(), nowMs)) {
             records.removeFirst();
         }
 
@@ -162,6 +163,11 @@ public final class FunnelStore {
         while (records.size() > maxHistory) {
             records.removeFirst();
         }
+    }
+
+    private boolean isExpired(StepRecord record, long nowMs) {
+        // The absolute age also drops records from the future after the system clock was set back.
+        return Math.abs(nowMs - record.timestampMs()) > windowMs;
     }
 
     private void trimHistory(String senderKey) {

@@ -78,12 +78,9 @@ public final class RuntimeSettingsScreen extends BaseScreen {
      * @param context the current draw context
      * @param mouseX the current mouse x position
      * @param mouseY the current mouse y position
-     * @param deltaTicks partial tick delta
      */
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         int left = centeredX(defaultButtonWidth());
         drawSectionTitle(context, left, CONTENT_TOP - 18, "Pipeline");
         drawLine(context, left, CONTENT_TOP - 6, "Runtime thresholds and debug output controls.");
@@ -91,7 +88,8 @@ public final class RuntimeSettingsScreen extends BaseScreen {
 
     private void cycleReviewThreshold() {
         RuntimeConfig.PipelineSettings pipeline = ScamScreenerRuntime.getInstance().config().pipeline();
-        int nextValue = (pipeline.reviewThreshold() + 1) % 6;
+        int currentValue = pipeline.reviewThreshold();
+        int nextValue = currentValue >= 50 ? 5 : (currentValue / 5 + 1) * 5;
         pipeline.setReviewThreshold(nextValue);
         ScamScreenerRuntime.getInstance().saveConfig();
         refreshButtons();

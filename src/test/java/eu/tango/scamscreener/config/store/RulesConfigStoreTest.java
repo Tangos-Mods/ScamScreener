@@ -86,4 +86,40 @@ class RulesConfigStoreTest {
         assertEquals(RulesConfig.RuleStageSettings.DEFAULT_EXTERNAL_PLATFORM_PATTERN, config.ruleStage().getExternalPlatformPattern());
         assertEquals(12, config.ruleStage().getExternalPlatformScore());
     }
+
+    @Test
+    void loadOrCreateUpdatesUnchangedVersionFourDefaultsWithoutResettingOtherRules() throws IOException {
+        Path rulesFile = tempDir.resolve("rules.json");
+        Files.writeString(
+            rulesFile,
+            """
+            {
+              "version": 4,
+              "ruleStage": {
+                "externalPlatformPattern": "%s",
+                "coercionThreatPattern": "%s",
+                "coercionThreatScore": 33
+              },
+              "similarityStage": {
+                "phrases": [
+                  {"category": "SIM_TOO_GOOD", "phrase": "100 safe", "score": 8, "threshold": 0.74},
+                  {"category": "SIM_CUSTOM", "phrase": "free hyperion", "score": 20, "threshold": 0.7}
+                ]
+              }
+            }
+            """.formatted(
+                RulesConfig.RuleStageSettings.V3_EXTERNAL_PLATFORM_PATTERN.replace("\\", "\\\\"),
+                RulesConfig.RuleStageSettings.V4_COERCION_THREAT_PATTERN.replace("\\", "\\\\")
+            ),
+            StandardCharsets.UTF_8
+        );
+
+        RulesConfig config = new RulesConfigStore(rulesFile).loadOrCreate();
+
+        assertEquals(new RulesConfig().ruleStage().getCoercionThreatPattern(), config.ruleStage().getCoercionThreatPattern());
+        assertEquals(33, config.ruleStage().getCoercionThreatScore());
+        assertEquals(RulesConfig.RuleStageSettings.V3_EXTERNAL_PLATFORM_PATTERN, config.ruleStage().getExternalPlatformPattern());
+        assertEquals(0.80, config.similarityStage().phrases().get(0).getThreshold());
+        assertEquals(0.7, config.similarityStage().phrases().get(1).getThreshold());
+    }
 }

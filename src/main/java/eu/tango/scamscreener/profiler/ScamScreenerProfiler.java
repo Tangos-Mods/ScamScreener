@@ -8,7 +8,6 @@ import eu.tango.scamscreener.training.TrainingCaseMappings;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -40,8 +39,7 @@ public final class ScamScreenerProfiler {
     private final ArrayDeque<EventLogEntry> recentEvents = new ArrayDeque<>();
     private final LinkedHashMap<String, Long> lastLoggedPhaseTotals = new LinkedHashMap<>();
     private boolean initialized;
-    private long currentTickSequence;
-    private long lastLoggedTickSequence = -1L;
+    private long lastLoggedMeasuredNanos;
 
     private ScamScreenerProfiler() {
     }
@@ -69,7 +67,11 @@ public final class ScamScreenerProfiler {
         HudElementRegistry.attachElementBefore(
             VanillaHudElements.CHAT,
             ScamScreenerMod.id("scamscreener", "profiler_hud"),
+            //? if >=26.4 {
             this::renderHud
+            //?} else {
+            /*(context, deltaTracker) -> renderHud(context)
+            *///?}
         );
     }
 
@@ -98,7 +100,7 @@ public final class ScamScreenerProfiler {
             return;
         }
 
-        core.recordEventSummary(summary, System.nanoTime());
+        core.recordEventSummary(summary);
     }
 
     /**
@@ -115,7 +117,7 @@ public final class ScamScreenerProfiler {
         long nowNanos = System.nanoTime();
         String summary = buildDecisionSummary(chatEvent, decision);
         if (!summary.isBlank()) {
-            core.recordEventSummary(summary, nowNanos);
+            core.recordEventSummary(summary);
         }
 
         appendEventLog(chatEvent, decision, core.snapshot(nowNanos, MAX_EVENT_PHASES));
@@ -203,13 +205,11 @@ public final class ScamScreenerProfiler {
         core.reset();
         synchronized (logLock) {
             recentEvents.clear();
-            lastLoggedPhaseTotals.clear();
-            currentTickSequence = 0L;
-            lastLoggedTickSequence = -1L;
         }
+        clearLoggedTotals();
     }
 
-    private void renderHud(GuiGraphicsExtractor context, DeltaTracker tickCounter) {
+    private void renderHud(GuiGraphicsExtractor context) {
         if (!isEnabled()) {
             return;
         }
@@ -335,12 +335,7 @@ public final class ScamScreenerProfiler {
             return;
         }
 
-        synchronized (logLock) {
-            currentTickSequence++;
-            if (currentTickSequence != lastLoggedTickSequence) {
-                lastLoggedPhaseTotals.clear();
-            }
-        }
+        clearLoggedTotals();
         core.startTick(startNanos);
     }
 
@@ -350,7 +345,15 @@ public final class ScamScreenerProfiler {
             return;
         }
 
+        clearLoggedTotals();
         core.endTick(endNanos);
+    }
+
+    private void clearLoggedTotals() {
+        synchronized (logLock) {
+            lastLoggedPhaseTotals.clear();
+            lastLoggedMeasuredNanos = 0L;
+        }
     }
 
     private void appendEventLog(ChatEvent chatEvent, PipelineDecision decision, ModProfilerCore.Snapshot snapshot) {
@@ -389,37 +392,20 @@ public final class ScamScreenerProfiler {
     }
 
     private EventDelta computeEventDelta(ModProfilerCore.Snapshot snapshot) {
-        long tickSequence;
-        synchronized (logLock) {
-            tickSequence = currentTickSequence;
-        }
-
-        LinkedHashMap<String, Long> currentTotals = new LinkedHashMap<>();
         List<EventPhaseView> deltaPhases = new ArrayList<>();
-        long measuredNanos = 0L;
+        long measuredNanos;
 
         synchronized (logLock) {
-            if (lastLoggedTickSequence != tickSequence) {
-                lastLoggedPhaseTotals.clear();
-            }
-
+            measuredNanos = Math.max(0L, snapshot.lastTickNanos() - lastLoggedMeasuredNanos);
+            lastLoggedMeasuredNanos = snapshot.lastTickNanos();
             for (ModProfilerCore.PhaseView phase : snapshot.phases()) {
-                long currentTotal = Math.max(0L, phase.lastNanos());
-                currentTotals.put(phase.key(), currentTotal);
-
-                long previousTotal = lastLoggedPhaseTotals.getOrDefault(phase.key(), 0L);
-                long deltaNanos = Math.max(0L, currentTotal - previousTotal);
-                if (deltaNanos <= 0L) {
-                    continue;
+                Long previousTotal = lastLoggedPhaseTotals.put(phase.key(), phase.lastNanos());
+                long deltaNanos = phase.lastNanos() - (previousTotal == null ? 0L : previousTotal);
+                // The phase around a whole chat line is still open here, its total only covers earlier lines.
+                if (deltaNanos > 0L && !phase.key().equals("chat.player.total") && !phase.key().equals("chat.game.total")) {
+                    deltaPhases.add(new EventPhaseView(phase.key(), phase.label(), nanosToMillis(deltaNanos)));
                 }
-
-                measuredNanos += deltaNanos;
-                deltaPhases.add(new EventPhaseView(phase.key(), phase.label(), nanosToMillis(deltaNanos)));
             }
-
-            lastLoggedPhaseTotals.clear();
-            lastLoggedPhaseTotals.putAll(currentTotals);
-            lastLoggedTickSequence = tickSequence;
         }
 
         deltaPhases.sort(Comparator.comparingDouble(EventPhaseView::millis).reversed());

@@ -7,7 +7,6 @@ import lombok.experimental.Accessors;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * Central compiled rule catalog shared by deterministic rule-driven stages.
@@ -71,7 +70,7 @@ public final class RuleCatalog {
         contextStageEnabled = safeConfig.isContextStageEnabled();
         RulesConfig.MuteStageSettings muteSettings = safeConfig.muteStage();
         mute = new MuteRules(
-            compileOptionalPattern(muteSettings.getHarmlessMessagePattern()),
+            SafeRegex.compile(muteSettings.getHarmlessMessagePattern()),
             Math.max(0, muteSettings.getHarmlessMessageMaxLength()),
             Math.max(0L, muteSettings.getDuplicateWindowMs()),
             Math.max(0, muteSettings.getDuplicateCacheSize()),
@@ -302,14 +301,6 @@ public final class RuleCatalog {
         }
 
         return tokens;
-    }
-
-    private static Pattern compileOptionalPattern(String rawPattern) {
-        if (rawPattern == null || rawPattern.isBlank()) {
-            return null;
-        }
-
-        return Pattern.compile(rawPattern);
     }
 
     private static Rule patternRule(boolean enabled, String id, String rawPattern, int score) {

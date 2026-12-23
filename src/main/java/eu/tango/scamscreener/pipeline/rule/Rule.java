@@ -75,7 +75,7 @@ public final class Rule {
      * @return one compiled regex rule
      */
     public static Rule pattern(String id, String rawPattern, int score, String reasonTemplate) {
-        return new Rule(id, score, 0, reasonTemplate, compilePattern(rawPattern), List.of(), List.of());
+        return new Rule(id, score, 0, reasonTemplate, SafeRegex.compile(rawPattern), List.of(), List.of());
     }
 
     /**
@@ -207,36 +207,29 @@ public final class Rule {
         return String.format(Locale.ROOT, reasonTemplate, summarizeMatch(match));
     }
 
-    private static Pattern compilePattern(String rawPattern) {
-        if (rawPattern == null || rawPattern.isBlank()) {
-            return null;
-        }
-
-        return Pattern.compile(rawPattern);
-    }
-
     private static List<String> normalizeTerms(List<String> terms) {
         if (terms == null || terms.isEmpty()) {
             return List.of();
         }
 
-        List<String> normalized = new ArrayList<>();
+        Set<String> normalized = new LinkedHashSet<>();
         for (String term : terms) {
             if (term == null) {
                 continue;
             }
 
-            String cleaned = term.trim().toLowerCase(Locale.ROOT);
-            if (!cleaned.isBlank()) {
+            // Split like the message, otherwise terms with an apostrophe or umlaut could never match.
+            String cleaned = String.join(" ", tokenize(term));
+            if (!cleaned.isEmpty()) {
                 normalized.add(cleaned);
             }
         }
 
-        return normalized;
+        return List.copyOf(normalized);
     }
 
     private static List<String> tokenize(String message) {
-        String[] rawTokens = message.toLowerCase(Locale.ROOT).split("[^a-z0-9]+");
+        String[] rawTokens = message.toLowerCase(Locale.ROOT).replaceAll("['`\u2019\u00B4]", "").split("[^\\p{L}\\p{N}]+");
         List<String> tokens = new ArrayList<>();
         for (String token : rawTokens) {
             if (!token.isBlank()) {

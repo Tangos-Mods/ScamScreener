@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Small Mojang profile lookup used to enrich blacklist entries with UUIDs.
@@ -49,6 +50,8 @@ public final class PlayerUuidLookup {
             .build();
 
         return HTTP_CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+            // The request timeout ends with the headers, this one covers the body too.
+            .orTimeout(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS)
             .thenApply(response -> parsePlayerUuid(response.statusCode(), response.body()))
             .exceptionally(throwable -> {
                 ScamScreenerMod.LOGGER.debug("Could not resolve UUID for blacklist entry {}.", normalizedName, throwable);
@@ -65,7 +68,13 @@ public final class PlayerUuidLookup {
         return parseUuid(stringValue(json, "id"));
     }
 
-    static UUID parseUuid(String rawValue) {
+    /**
+     * Parses a UUID with or without dashes.
+     *
+     * @param rawValue the text to parse
+     * @return the UUID, or {@code null} when the text is not a UUID
+     */
+    public static UUID parseUuid(String rawValue) {
         if (rawValue == null) {
             return null;
         }

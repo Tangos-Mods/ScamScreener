@@ -122,4 +122,25 @@ class TrainingCaseV2MapperTest {
         assertTrue(trainingCase.supervision().fixedStageCalibrations().stream()
             .anyMatch(calibration -> "stage.behavior::behavior.repeated_message".equals(calibration.mappingId())));
     }
+
+    @Test
+    void scrubsUuidsFromStageReasons() {
+        ReviewEntry entry = new ReviewEntry(
+            "review-8",
+            null,
+            "Alpha",
+            "look at this",
+            20,
+            "RuleStage",
+            1_000L,
+            List.of(),
+            List.of(StageResult.score("RuleStage", 20, "Suspicious link: \"x.gg/123e4567-e89b-12d3-a456-426614174000\"")),
+            List.of()
+        );
+        entry.setVerdict(ReviewVerdict.RISK);
+
+        TrainingCaseV2 trainingCase = TrainingCaseV2Mapper.fromReviewEntry(entry);
+
+        assertEquals("Suspicious link: \"x.gg/<uuid>\"", trainingCase.observedPipeline().stageResults().getFirst().reason());
+    }
 }

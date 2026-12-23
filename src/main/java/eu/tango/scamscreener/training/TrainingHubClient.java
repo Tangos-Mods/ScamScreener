@@ -20,12 +20,13 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Minimal anonymous Training Hub upload client.
  */
 public final class TrainingHubClient {
-    private static final URI DEFAULT_BASE_URI = URI.create("https://scamscreener.creepans.net");
+    public static final URI DEFAULT_BASE_URI = URI.create("https://scamscreener.creepans.net");
     private static final String TRAINING_UPLOAD_FILENAME = "training-cases-v2.jsonl";
     private static final String PAYLOAD_SHA256_HEADER = "X-ScamScreener-Payload-Sha256";
     private static final String HANDSHAKE_SHA256_HEADER = "X-ScamScreener-Handshake-Sha256";
@@ -66,7 +67,9 @@ public final class TrainingHubClient {
                     .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
                     .build();
 
-                return HTTP_CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                // The request timeout ends with the headers, the second one covers the body too.
+                return HTTP_CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                    .orTimeout(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             })
             .thenApply(response -> parseUploadResponse(response.statusCode(), response.body()));
     }
@@ -74,8 +77,9 @@ public final class TrainingHubClient {
     static UploadResult parseUploadResponse(int statusCode, String body) {
         JsonObject json = parseJsonObject(body);
         String responseStatus = stringValue(json, "status").toLowerCase(Locale.ROOT);
-        if ((statusCode == 200 || statusCode == 201 || statusCode == 429)
-            && ("accepted".equals(responseStatus) || "duplicate".equals(responseStatus) || "quota-exceeded".equals(responseStatus))) {
+        if ((statusCode == 200 || statusCode == 201 || statusCode == 202 || statusCode == 429)
+            && ("accepted".equals(responseStatus) || "duplicate".equals(responseStatus)
+                || "quarantined".equals(responseStatus) || "quota-exceeded".equals(responseStatus))) {
             return new UploadResult(
                 responseStatus,
                 longValue(json, "uploadId"),
@@ -99,7 +103,7 @@ public final class TrainingHubClient {
             throw new UploadRejectedException("Upload rejected because the content type was invalid.");
         }
         if (statusCode == 429) {
-            throw new IllegalStateException(rateLimitMessage(json, "Upload rate limited. Please try again later."));
+            throw new UploadRejectedException(rateLimitMessage(json, "Upload rate limited. Please try again later."));
         }
 
         throw new IllegalStateException(responseMessage(json, "Upload failed (" + statusCode + ")."));

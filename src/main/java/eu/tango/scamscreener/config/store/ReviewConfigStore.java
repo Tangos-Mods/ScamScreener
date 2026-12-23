@@ -49,6 +49,7 @@ public final class ReviewConfigStore extends VersionedConfigStore<ReviewConfig> 
         }
 
         reviewStore.replaceAll(entries);
+        reviewStore.continueEntryIds(config.getLastEntryId());
         saveFrom(reviewStore);
     }
 
@@ -58,15 +59,7 @@ public final class ReviewConfigStore extends VersionedConfigStore<ReviewConfig> 
      * @param reviewStore the runtime review store to persist
      */
     public void saveFrom(ReviewStore reviewStore) {
-        ReviewConfig config = new ReviewConfig();
-        for (ReviewEntry entry : reviewStore.entries()) {
-            ReviewConfig.ReviewConfigEntry storedEntry = toStoredEntry(entry);
-            if (storedEntry != null) {
-                config.getEntries().add(storedEntry);
-            }
-        }
-
-        save(config);
+        save(toConfig(reviewStore));
     }
 
     /**
@@ -75,7 +68,12 @@ public final class ReviewConfigStore extends VersionedConfigStore<ReviewConfig> 
      * @param reviewStore the runtime review store to persist
      */
     public void saveFromAsync(ReviewStore reviewStore) {
+        saveAsync(toConfig(reviewStore));
+    }
+
+    private static ReviewConfig toConfig(ReviewStore reviewStore) {
         ReviewConfig config = new ReviewConfig();
+        config.setLastEntryId(reviewStore.lastEntryId());
         for (ReviewEntry entry : reviewStore.entries()) {
             ReviewConfig.ReviewConfigEntry storedEntry = toStoredEntry(entry);
             if (storedEntry != null) {
@@ -83,7 +81,7 @@ public final class ReviewConfigStore extends VersionedConfigStore<ReviewConfig> 
             }
         }
 
-        saveAsync(config);
+        return config;
     }
 
     static ReviewEntry toRuntimeEntry(ReviewConfig.ReviewConfigEntry storedEntry) {

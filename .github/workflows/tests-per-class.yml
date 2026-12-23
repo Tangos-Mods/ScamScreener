@@ -63,6 +63,25 @@ jobs:
               output.write(f"test_count={len(classes)}\n")
           PY
 
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      # Without a cache every test job downloads everything itself and Maven Central rate-limits the runners.
+      - name: Fill the Gradle cache for the test jobs
+        if: ${{ steps.discover.outputs.test_count != '0' }}
+        continue-on-error: true
+        run: |
+          chmod +x ./gradlew
+          ./gradlew test --tests "${{ fromJson(steps.discover.outputs.tests_json)[0] }}" --no-daemon --stacktrace
+
   run_tests:
     name: Test ${{ matrix.test_class }}
     needs: discover_tests

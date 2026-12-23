@@ -1,5 +1,6 @@
 package eu.tango.scamscreener.pipeline.core;
 
+import eu.tango.scamscreener.ScamScreenerMod;
 import eu.tango.scamscreener.pipeline.data.ChatEvent;
 import eu.tango.scamscreener.pipeline.data.PipelineDecision;
 import eu.tango.scamscreener.pipeline.data.StageResult;
@@ -40,8 +41,8 @@ public final class PipelineEngine {
     public PipelineEngine(@NonNull List<Stage> stages, int reviewThreshold) {
         // Freeze the stage order at construction time so runtime execution stays deterministic.
         this.stages = List.copyOf(stages);
-        // Negative thresholds do not make semantic sense, so clamp them to zero.
-        this.reviewThreshold = Math.max(0, reviewThreshold);
+        // A message without any points never needs a review.
+        this.reviewThreshold = Math.max(1, reviewThreshold);
     }
 
     /**
@@ -62,20 +63,22 @@ public final class PipelineEngine {
                     continue;
                 }
 
-                StageResult result;
+                StageResult result = null;
                 try (ScamScreenerProfiler.Scope stageScope = ScamScreenerProfiler.getInstance().scope(
                     stagePhaseKey(stage),
                     stagePhaseLabel(stage)
                 )) {
                     result = stage.apply(chatEvent);
+                } catch (RuntimeException | LinkageError exception) {
+                    ScamScreenerMod.LOGGER.warn("Pipeline stage {} failed and is skipped for this message.", stage.name(), exception);
                 }
                 if (result == null) {
-                    // Treat null as a neutral no-op so buggy stages fail soft by default.
+                    // Treat null and failures as a neutral no-op so buggy stages fail soft by default.
                     result = StageResult.pass(stage.name());
                 }
 
                 stageResults.add(result);
-                totalScore += result.getScoreDelta();
+                totalScore = Math.clamp((long) totalScore + result.getScoreDelta(), Integer.MIN_VALUE, Integer.MAX_VALUE);
                 if (result.hasReason()) {
                     reasons.add(result.getReason());
                 }

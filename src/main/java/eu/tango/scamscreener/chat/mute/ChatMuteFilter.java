@@ -1,6 +1,9 @@
 package eu.tango.scamscreener.chat.mute;
 
 import eu.tango.scamscreener.ScamScreenerRuntime;
+import eu.tango.scamscreener.chat.ChatLineClassifier;
+import eu.tango.scamscreener.message.ClientMessages;
+import eu.tango.scamscreener.message.DecisionMessages;
 import eu.tango.scamscreener.profiler.ScamScreenerProfiler;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.network.chat.Component;
@@ -50,10 +53,15 @@ public final class ChatMuteFilter {
             return true;
         }
 
-        String rawMessage = message == null ? "" : message.getString();
+        String visibleText = message == null ? "" : ChatLineClassifier.analyze(message.getString()).cleanedLine();
+        if (visibleText.startsWith(ClientMessages.PREFIX) || visibleText.startsWith(DecisionMessages.WARNING_BORDER)) {
+            // A broad pattern must not hide the mod's own warnings.
+            return true;
+        }
+
         boolean blocked;
         try (ScamScreenerProfiler.Scope ignored = ScamScreenerProfiler.getInstance().scope("mute.filter", "Mute Filter")) {
-            blocked = mutePatternManager.shouldBlock(rawMessage);
+            blocked = mutePatternManager.shouldBlock(visibleText);
         }
         if (blocked) {
             ScamScreenerProfiler.getInstance().recordSummary("Mute filter blocked inbound chat");

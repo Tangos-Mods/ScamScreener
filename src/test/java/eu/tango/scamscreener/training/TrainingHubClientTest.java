@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -57,6 +58,30 @@ class TrainingHubClientTest {
         assertEquals(34, result.insertedCases());
         assertEquals(0, result.updatedCases());
         assertEquals("abc", result.sha256());
+    }
+
+    @Test
+    void parsesQuarantinedUploadResponseAsReceived() {
+        TrainingHubClient.UploadResult result = TrainingHubClient.parseUploadResponse(
+            202,
+            """
+                {
+                  "status": "quarantined",
+                  "uploadId": 13,
+                  "caseCount": 2,
+                  "acceptedCases": 0,
+                  "quarantinedCases": 2,
+                  "insertedCases": 0,
+                  "updatedCases": 0,
+                  "skippedRejectedCases": 0,
+                  "sha256": "abc"
+                }
+                """
+        );
+
+        assertEquals("quarantined", result.status());
+        assertEquals(13L, result.uploadId());
+        assertEquals(2, result.caseCount());
     }
 
     @Test
@@ -109,9 +134,9 @@ class TrainingHubClientTest {
     }
 
     @Test
-    void includesRetryAfterForRateLimitedUploadResponse() {
-        IllegalStateException exception = assertThrows(
-            IllegalStateException.class,
+    void rateLimitedUploadIsRejectedWithRetryAfter() {
+        TrainingHubClient.UploadRejectedException exception = assertThrows(
+            TrainingHubClient.UploadRejectedException.class,
             () -> TrainingHubClient.parseUploadResponse(
                 429,
                 """
@@ -148,7 +173,7 @@ class TrainingHubClientTest {
                 .get(10, TimeUnit.SECONDS);
 
             assertNotNull(result);
-            assertTrue(Set.of("accepted", "duplicate", "quota-exceeded").contains(result.status()));
+            assertTrue(Set.of("accepted", "duplicate", "quarantined", "quota-exceeded").contains(result.status()));
         } catch (ExecutionException exception) {
             Throwable rootCause = rootCause(exception);
             assertTrue(
@@ -172,7 +197,7 @@ class TrainingHubClientTest {
         try {
             HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
             Assumptions.assumeTrue(response.statusCode() > 0, "local test website on 128.0.0.1 is not reachable");
-        } catch (ConnectException exception) {
+        } catch (ConnectException | HttpTimeoutException exception) {
             Assumptions.assumeTrue(false, "local test website on 128.0.0.1 is not reachable");
         } catch (Exception exception) {
             Throwable rootCause = rootCause(exception);

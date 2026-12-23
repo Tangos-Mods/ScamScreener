@@ -35,19 +35,34 @@ public abstract class BaseScreen extends Screen {
         this.parent = parent;
     }
 
+    //? if >=26.4 {
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        renderFrame(context);
+        super.extractRenderState(context);
+        renderContent(context, context.mouseX(), context.mouseY());
+    }
+    //?} else {
+    /*@Override
+    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+        renderFrame(context);
+        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
+        renderContent(context, mouseX, mouseY);
+    }
+    *///?}
+
     /**
-     * Draws the common background and title.
+     * Draws the page content on top of the shared frame and the widgets.
      *
      * @param context the current draw context
      * @param mouseX the current mouse x position
      * @param mouseY the current mouse y position
-     * @param deltaTicks partial tick delta
      */
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+    protected abstract void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY);
+
+    private void renderFrame(GuiGraphicsExtractor context) {
         context.fill(0, 0, this.width, this.height, 0x90000000);
         context.centeredText(this.font, this.title, this.width / 2, TITLE_Y, opaqueColor(0xFFFFFF));
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
     }
 
     /**
@@ -179,7 +194,22 @@ public abstract class BaseScreen extends Screen {
      * @param text the visible text
      */
     protected void drawLine(GuiGraphicsExtractor context, int x, int y, String text) {
-        context.text(this.font, Component.literal(text), x, y, opaqueColor(0xFFFFFF));
+        context.text(this.font, Component.literal(fit(text, this.width - x)), x, y, opaqueColor(0xFFFFFF));
+    }
+
+    /**
+     * Shortens a text that is wider than the available space.
+     *
+     * @param text the text to draw
+     * @param maxWidth the available width in pixels
+     * @return the whole text, or its beginning followed by dots
+     */
+    protected String fit(String text, int maxWidth) {
+        if (this.font.width(text) <= maxWidth) {
+            return text;
+        }
+
+        return this.font.plainSubstrByWidth(text, maxWidth - this.font.width("...")) + "...";
     }
 
     /**

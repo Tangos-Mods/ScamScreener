@@ -3,6 +3,7 @@ package eu.tango.scamscreener.chat;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Classifies raw visible chat lines into player or system-originated messages.
@@ -11,8 +12,8 @@ import java.util.Set;
  * from well-known Hypixel system lines such as NPC, boss, or Bazaar output.
  */
 public final class ChatLineClassifier {
-    private static final int MIN_PLAYER_NAME_LENGTH = 3;
     private static final int MAX_PLAYER_NAME_LENGTH = 16;
+    private static final Pattern BRACKETED_TAG = Pattern.compile("\\[[^\\[\\]]*]");
     private static final Set<String> SYSTEM_PREFIXES = Set.of(
         "[npc]",
         "[security]",
@@ -24,6 +25,7 @@ public final class ChatLineClassifier {
         "[scamscreener]",
         "[skyblocker]",
         "[skyhanni]",
+        "from stash:",
         "Profile"
     );
 
@@ -87,6 +89,20 @@ public final class ChatLineClassifier {
     }
 
     /**
+     * Returns the text of a player message, without the chat prefix when it is still there.
+     *
+     * <p>Unlike {@link #displayMessageOnly(String)} this does not cut at every colon. Player text that itself
+     * looks like a chat line ("from discord: ...") is still shortened, so call it only for text that may have a prefix.
+     *
+     * @param rawMessage the visible chat line or the already extracted player text
+     * @return the player text
+     */
+    public static String playerTextOnly(String rawMessage) {
+        Analysis analysis = analyze(rawMessage);
+        return analysis.parsedPlayerLine() == null ? analysis.cleanedLine() : analysis.parsedPlayerLine().message();
+    }
+
+    /**
      * Extracts sender and message from a visible player chat line.
      *
      * @param rawLine the visible chat line to parse
@@ -133,7 +149,8 @@ public final class ChatLineClassifier {
     }
 
     private static Optional<ParsedPlayerLine> parseCleanedPlayerMessage(String cleaned) {
-        Optional<ParsedPlayerLine> directMessage = parsePrefixedPlayerMessage(cleaned, "From:");
+        Optional<ParsedPlayerLine> directMessage = parsePrefixedPlayerMessage(cleaned, "From ")
+            .or(() -> parsePrefixedPlayerMessage(cleaned, "From:"));
         if (directMessage.isPresent()) {
             return directMessage;
         }
@@ -176,7 +193,8 @@ public final class ChatLineClassifier {
             return false;
         }
 
-        return startsWithIgnoreCase(rawLine, "From:")
+        return startsWithIgnoreCase(rawLine, "From ")
+            || startsWithIgnoreCase(rawLine, "From:")
             || startsWithIgnoreCase(rawLine, "Guild >")
             || startsWithIgnoreCase(rawLine, "Party >")
             || hasPublicLevelPrefix(rawLine);
@@ -217,70 +235,32 @@ public final class ChatLineClassifier {
         return true;
     }
 
+    /**
+     * Returns the only name in the section once level, rank and guild tags are removed.
+     */
     private static String extractSenderName(String senderSection) {
-        if (senderSection == null || senderSection.isBlank()) {
-            return "";
-        }
-
-        String trimmedSection = senderSection.trim();
-        int candidateStart = lastTokenStart(trimmedSection);
-        if (candidateStart < 0 || candidateStart >= trimmedSection.length()) {
-            return "";
-        }
-
-        String candidateName = trimmedSection.substring(candidateStart);
-        if (!isValidPlayerName(candidateName)) {
-            return "";
-        }
-
-        int index = 0;
-        while (index < candidateStart) {
-            while (index < candidateStart && Character.isWhitespace(trimmedSection.charAt(index))) {
-                index++;
+        String senderName = "";
+        for (String token : BRACKETED_TAG.matcher(senderSection).replaceAll(" ").trim().split("\\s+")) {
+            if (isEmblem(token)) {
+                continue;
             }
-            if (index >= candidateStart) {
-                break;
-            }
-
-            int tokenEnd = index;
-            while (tokenEnd < candidateStart && !Character.isWhitespace(trimmedSection.charAt(tokenEnd))) {
-                tokenEnd++;
-            }
-            if (!isAllowedSenderMetadataToken(trimmedSection.substring(index, tokenEnd))) {
+            if (!senderName.isEmpty() || !isValidPlayerName(token)) {
                 return "";
             }
-            index = tokenEnd;
+            senderName = token;
         }
 
-        return candidateName;
+        return senderName;
     }
 
-    private static boolean isAllowedSenderMetadataToken(String token) {
-        if (token == null || token.isBlank()) {
-            return false;
-        }
-
-        String trimmed = token.trim();
-        if (isBracketedMetadataToken(trimmed)) {
-            return true;
-        }
-
-        for (int index = 0; index < trimmed.length(); index++) {
-            if (isValidPlayerNameCharacter(trimmed.charAt(index))) {
+    private static boolean isEmblem(String token) {
+        for (int index = 0; index < token.length(); index++) {
+            if (isValidPlayerNameCharacter(token.charAt(index))) {
                 return false;
             }
         }
 
         return true;
-    }
-
-    private static boolean isBracketedMetadataToken(String token) {
-        if (token == null || token.length() < 2 || token.charAt(0) != '[' || token.charAt(token.length() - 1) != ']') {
-            return false;
-        }
-
-        String inner = token.substring(1, token.length() - 1).trim();
-        return !inner.isEmpty();
     }
 
     private static boolean looksLikeIgnoredFormat(String rawLine) {
@@ -320,7 +300,7 @@ public final class ChatLineClassifier {
         }
 
         String trimmed = value.trim();
-        if (trimmed.length() < MIN_PLAYER_NAME_LENGTH || trimmed.length() > MAX_PLAYER_NAME_LENGTH) {
+        if (trimmed.isEmpty() || trimmed.length() > MAX_PLAYER_NAME_LENGTH) {
             return false;
         }
 
@@ -401,25 +381,6 @@ public final class ChatLineClassifier {
         }
 
         return count;
-    }
-
-    private static int lastTokenStart(String value) {
-        if (value == null || value.isBlank()) {
-            return -1;
-        }
-
-        int index = value.length() - 1;
-        while (index >= 0 && Character.isWhitespace(value.charAt(index))) {
-            index--;
-        }
-        if (index < 0) {
-            return -1;
-        }
-        while (index >= 0 && !Character.isWhitespace(value.charAt(index))) {
-            index--;
-        }
-
-        return index + 1;
     }
 
     private static boolean startsWithIgnoreCase(String value, String prefix) {

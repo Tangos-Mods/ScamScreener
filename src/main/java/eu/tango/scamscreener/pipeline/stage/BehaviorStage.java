@@ -92,14 +92,16 @@ public final class BehaviorStage extends Stage {
         boolean repeatedTriggered = false;
         boolean burstTriggered = false;
 
-        if (normalizedMessage.length() >= behavior.minRepeatMessageLength()
+        if (behavior.repeatedMessageScore() > 0
+            && normalizedMessage.length() >= behavior.minRepeatMessageLength()
             && snapshot.sameMessageCount() >= behavior.repeatedMessageThreshold()) {
             repeatedTriggered = true;
             reasonParts.add(behavior.repeatedMessageReason(snapshot.sameMessageCount() + 1));
             reasonIds.add("behavior.repeated_message");
         }
 
-        if (normalizedMessage.length() >= behavior.minBurstMessageLength()
+        if (behavior.burstContactScore() > 0
+            && normalizedMessage.length() >= behavior.minBurstMessageLength()
             && snapshot.recentMessageCount() >= behavior.burstContactThreshold()) {
             burstTriggered = true;
             reasonParts.add(behavior.burstContactReason(snapshot.recentMessageCount() + 1));

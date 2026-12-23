@@ -60,4 +60,23 @@ class BehaviorStoreTest {
         assertEquals(2, snapshot.recentMessageCount());
         assertEquals(2, snapshot.recentMessages().size());
     }
+
+    @Test
+    void forgetsSilentSenders() {
+        BehaviorStore store = new BehaviorStore(45_000L, 8);
+        store.record(new ChatEvent("hello", UUID.randomUUID(), "Alpha", 1_000L, ChatSourceType.PLAYER));
+
+        store.record(new ChatEvent("hello", UUID.randomUUID(), "Beta", 60_000L, ChatSourceType.PLAYER));
+
+        assertEquals(1, store.trackedSenderCount());
+    }
+
+    @Test
+    void entriesFromAClockThatRanAheadExpire() {
+        BehaviorStore store = new BehaviorStore(45_000L, 8);
+        UUID senderUuid = UUID.randomUUID();
+        store.record(new ChatEvent("hello", senderUuid, "Alpha", 3_600_000L, ChatSourceType.PLAYER));
+
+        assertEquals(0, store.snapshotFor(new ChatEvent("hello", senderUuid, "Alpha", 1_000L, ChatSourceType.PLAYER)).recentMessageCount());
+    }
 }

@@ -73,18 +73,20 @@ public final class Blacklist implements BlacklistAccess {
         Optional<BlacklistEntry> existing = find(playerUuid, playerName);
         existing.ifPresent(this::removeEntry);
 
-        BlacklistEntry entry = new BlacklistEntry(playerUuid, playerName, score, reason, source);
-        if (entry.playerUuid() != null) {
-            entriesByUuid.put(entry.playerUuid(), entry);
-        }
-        if (!normalizedName.isEmpty()) {
-            entriesByName.put(normalizedName, entry);
-        }
+        // Keep the identifier that was not given, for example the name when updating by UUID.
+        BlacklistEntry entry = new BlacklistEntry(
+            playerUuid == null ? existing.map(BlacklistEntry::playerUuid).orElse(null) : playerUuid,
+            normalizedName.isEmpty() ? existing.map(BlacklistEntry::playerName).orElse("") : playerName,
+            score,
+            reason,
+            source
+        );
+        storeEntry(entry);
 
         saveHook.run();
         PlayerListChangeType changeType = existing.isPresent() ? PlayerListChangeType.UPDATED : PlayerListChangeType.ADDED;
         BlacklistEvent.EVENT.invoker().onBlacklistChanged(changeType, entry);
-        if (entry.playerUuid() == null && !normalizedName.isEmpty()) {
+        if (entry.playerUuid() == null) {
             nameOnlyEntryHook.accept(entry.playerName());
         }
         return true;
@@ -247,17 +249,19 @@ public final class Blacklist implements BlacklistAccess {
                 continue;
             }
 
-            String normalizedName = normalizeName(entry.playerName());
-            if (entry.playerUuid() == null && normalizedName.isEmpty()) {
-                continue;
-            }
+            storeEntry(entry);
+        }
+    }
 
-            if (entry.playerUuid() != null) {
-                entriesByUuid.put(entry.playerUuid(), entry);
-            }
-            if (!normalizedName.isEmpty()) {
-                entriesByName.put(normalizedName, entry);
-            }
+    private void storeEntry(BlacklistEntry entry) {
+        if (entry.playerUuid() != null) {
+            removeEntry(entriesByUuid.get(entry.playerUuid()));
+            entriesByUuid.put(entry.playerUuid(), entry);
+        }
+
+        String normalizedName = normalizeName(entry.playerName());
+        if (!normalizedName.isEmpty()) {
+            entriesByName.put(normalizedName, entry);
         }
     }
 
@@ -267,12 +271,17 @@ public final class Blacklist implements BlacklistAccess {
         }
 
         if (entry.playerUuid() != null) {
-            entriesByUuid.remove(entry.playerUuid());
+            entriesByUuid.remove(entry.playerUuid(), entry);
         }
 
         String normalizedName = normalizeName(entry.playerName());
-        if (!normalizedName.isEmpty()) {
-            entriesByName.remove(normalizedName);
+        if (!normalizedName.isEmpty() && entriesByName.remove(normalizedName, entry)) {
+            // Another player with the same name stays findable.
+            for (BlacklistEntry other : entriesByUuid.values()) {
+                if (normalizedName.equals(normalizeName(other.playerName()))) {
+                    entriesByName.put(normalizedName, other);
+                }
+            }
         }
     }
 

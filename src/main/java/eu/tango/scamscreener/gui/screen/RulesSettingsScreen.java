@@ -80,9 +80,7 @@ public final class RulesSettingsScreen extends BaseScreen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         int left = centeredX(rulesContentWidth());
         int y = CONTENT_TOP - 18;
 

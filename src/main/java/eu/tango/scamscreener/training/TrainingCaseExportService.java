@@ -246,7 +246,8 @@ public final class TrainingCaseExportService {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            Files.writeString(path, content.toString(), StandardCharsets.UTF_8);
+            // writeString() would reject text that was cut in the middle of an emoji.
+            Files.write(path, content.toString().getBytes(StandardCharsets.UTF_8));
         } catch (IOException exception) {
             throw new IllegalStateException("Failed to export training cases to " + path, exception);
         }

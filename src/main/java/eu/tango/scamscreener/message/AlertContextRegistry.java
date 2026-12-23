@@ -2,6 +2,7 @@ package eu.tango.scamscreener.message;
 
 import eu.tango.scamscreener.ScamScreenerRuntime;
 import eu.tango.scamscreener.chat.ChatLineClassifier;
+import eu.tango.scamscreener.chat.RecentChatCache;
 import eu.tango.scamscreener.pipeline.data.ChatEvent;
 import eu.tango.scamscreener.pipeline.data.ChatSourceType;
 import eu.tango.scamscreener.pipeline.data.PipelineDecision;
@@ -25,6 +26,7 @@ import java.util.UUID;
  */
 public final class AlertContextRegistry {
     private static final int MAX_ENTRIES = 120;
+    private static final int MAX_PLAYER_MESSAGES = 20;
     private static final Map<String, AlertContext> RECENT = new LinkedHashMap<>(MAX_ENTRIES, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, AlertContext> eldest) {
@@ -205,25 +207,27 @@ public final class AlertContextRegistry {
             return createReviewContext(latestEntry);
         }
 
-        String id = UUID.randomUUID().toString().replace("-", "");
-        AlertContext context = new AlertContext(
-            id,
+        // Read by name: signed chat is tracked by UUID in the behavior store, but the command only knows the name.
+        List<RecentChatCache.CachedChatMessage> cachedMessages = runtime == null
+            ? List.of()
+            : runtime.recentChatCache().entriesForSender(safePlayerName, MAX_PLAYER_MESSAGES);
+        // Not registered: the next call must collect the messages again instead of finding this snapshot.
+        return Optional.of(new AlertContext(
+            UUID.randomUUID().toString().replace("-", ""),
             null,
             safePlayerName,
             "",
-            collectCapturedMessagesForPlayer(null, safePlayerName),
+            compactMessages(cachedMessages.reversed().stream().map(RecentChatCache.CachedChatMessage::cleanText).toList()),
             List.of(),
             0,
             PipelineDecision.Outcome.IGNORE,
             "",
-            System.currentTimeMillis(),
+            cachedMessages.isEmpty() ? System.currentTimeMillis() : cachedMessages.getFirst().capturedAtMs(),
             List.of(),
             List.of(),
             List.of(),
             ""
-        );
-        RECENT.put(id, context);
-        return Optional.of(context);
+        ));
     }
 
     static synchronized void clear() {
@@ -271,10 +275,6 @@ public final class AlertContextRegistry {
         return collectCapturedMessagesForPlayer(chatEvent.getSenderUuid(), chatEvent.getSenderName(), chatEvent.getRawMessage());
     }
 
-    private static List<String> collectCapturedMessagesForPlayer(UUID senderUuid, String senderName) {
-        return collectCapturedMessagesForPlayer(senderUuid, senderName, "");
-    }
-
     private static List<String> collectCapturedMessagesForPlayer(UUID senderUuid, String senderName, String preferredMessage) {
         ScamScreenerRuntime runtime = safeRuntime();
         if (runtime == null) {
@@ -282,6 +282,10 @@ public final class AlertContextRegistry {
         }
 
         List<String> mergedMessages = new ArrayList<>();
+        List<ReviewEntry> matchingReviewEntries = matchingReviewEntries(runtime.reviewStore().entries(), senderUuid, senderName);
+        for (int index = matchingReviewEntries.size() - 1; index >= 0; index--) {
+            mergedMessages.add(matchingReviewEntries.get(index).getMessage());
+        }
 
         ChatEvent snapshotEvent = new ChatEvent(
             preferredMessage,
@@ -292,11 +296,6 @@ public final class AlertContextRegistry {
         );
         BehaviorStore.BehaviorSnapshot behaviorSnapshot = runtime.behaviorStore().snapshotFor(snapshotEvent);
         mergedMessages.addAll(behaviorSnapshot.recentMessages());
-
-        List<ReviewEntry> matchingReviewEntries = matchingReviewEntries(runtime.reviewStore().entries(), senderUuid, senderName);
-        for (int index = matchingReviewEntries.size() - 1; index >= 0; index--) {
-            mergedMessages.add(matchingReviewEntries.get(index).getMessage());
-        }
 
         if (preferredMessage != null && !preferredMessage.isBlank()) {
             mergedMessages.add(preferredMessage);
@@ -310,7 +309,7 @@ public final class AlertContextRegistry {
             return List.of();
         }
 
-        Set<String> uniqueMessages = new LinkedHashSet<>();
+        LinkedHashSet<String> uniqueMessages = new LinkedHashSet<>();
         for (String rawMessage : rawMessages) {
             if (rawMessage == null) {
                 continue;
@@ -318,7 +317,7 @@ public final class AlertContextRegistry {
 
             String normalizedMessage = rawMessage.replace('\n', ' ').replace('\r', ' ').trim();
             if (!normalizedMessage.isBlank()) {
-                uniqueMessages.add(normalizedMessage);
+                uniqueMessages.addLast(normalizedMessage);
             }
         }
 
@@ -363,7 +362,7 @@ public final class AlertContextRegistry {
             return List.of();
         }
 
-        String[] parts = reason.split(";\\s*");
+        String[] parts = reason.split(";\\s+");
         List<String> normalizedParts = new ArrayList<>(parts.length);
         for (String part : parts) {
             if (part == null) {
@@ -523,15 +522,6 @@ public final class AlertContextRegistry {
          */
         public boolean hasPlayerTarget() {
             return senderUuid != null || !senderName.isBlank();
-        }
-
-        /**
-         * Indicates whether the alert is linked to one review entry.
-         *
-         * @return {@code true} when a linked review entry id is present
-         */
-        public boolean hasLinkedReviewEntry() {
-            return !linkedReviewEntryId.isBlank();
         }
     }
 

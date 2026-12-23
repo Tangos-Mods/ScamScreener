@@ -116,6 +116,15 @@ public final class SelectableListWidget<T> {
     }
 
     /**
+     * Selects a row again after the rows changed, without scrolling to it.
+     *
+     * @param selectedIndex the target row index, or {@code -1} to clear it
+     */
+    public void restoreSelection(int selectedIndex) {
+        this.selectedIndex = selectedIndex >= 0 && selectedIndex < rows.size() ? selectedIndex : -1;
+    }
+
+    /**
      * Clears the current selection.
      */
     public void clearSelection() {
@@ -202,6 +211,10 @@ public final class SelectableListWidget<T> {
 
         int relativeY = (int) (mouseY - y);
         int rowIndex = relativeY / rowHeight;
+        if (rowIndex >= visibleRows()) {
+            return false;
+        }
+
         int absoluteIndex = scrollOffsetRows + rowIndex;
         if (absoluteIndex < 0 || absoluteIndex >= rows.size()) {
             return false;
@@ -220,7 +233,7 @@ public final class SelectableListWidget<T> {
      * @return {@code true} when the list consumed the scroll
      */
     public boolean mouseScrolled(double mouseX, double mouseY, double verticalAmount) {
-        if (!isInside(mouseX, mouseY) || rows.size() <= visibleRows()) {
+        if (verticalAmount == 0 || !isInside(mouseX, mouseY) || rows.size() <= visibleRows()) {
             return false;
         }
 

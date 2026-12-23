@@ -96,6 +96,28 @@ class TrainingCaseExportServiceTest {
         assertTrue(trainingLines.getFirst().contains("\"label\":\"safe\""));
     }
 
+    @Test
+    void exportsReasonsThatWereCutInTheMiddleOfAnEmoji() throws IOException {
+        ReviewEntry entry = new ReviewEntry(
+            "review-emoji",
+            null,
+            "Alpha",
+            "[12] Alpha: discord.gg/scam",
+            25,
+            "RuleStage",
+            1_000L,
+            List.of("RULE_MATCH"),
+            List.of(StageResult.score("RuleStage", 20, "Suspicious link: \"discord.gg/scam \uD83D...\"")),
+            List.of()
+        );
+        entry.setVerdict(ReviewVerdict.RISK);
+        Path trainingCasesFile = tempDir.resolve("training-cases-v2-emoji.jsonl");
+
+        new TrainingCaseExportService("client-emoji").exportReviewedCases(List.of(entry), trainingCasesFile);
+
+        assertTrue(Files.readString(trainingCasesFile).contains("discord.gg/scam ?..."));
+    }
+
     private static ReviewEntry reviewedEntry(String id, ReviewVerdict verdict, long capturedAtMs) {
         ReviewEntry entry = new ReviewEntry(
             id,

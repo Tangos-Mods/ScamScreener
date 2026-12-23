@@ -33,10 +33,7 @@ public final class ReviewCaptureHandler {
     private static void onPipelineDecision(ChatEvent chatEvent, PipelineDecision decision) {
         try (ScamScreenerProfiler.Scope ignored = ScamScreenerProfiler.getInstance().scope("decision.review_capture", "  Review Capture")) {
             ScamScreenerRuntime runtime = ScamScreenerRuntime.getInstance();
-            if (!runtime.config().review().isCaptureEnabled()) {
-                return;
-            }
-            AutoCaptureAlertLevel autoCaptureLevel = runtime.config().alerts().autoCaptureLevel();
+            AutoCaptureAlertLevel autoCaptureLevel = runtime.config().effectiveAutoCaptureLevel();
             if (!autoCaptureLevel.captures(AlertSeverity.fromDecision(decision).riskLevel())) {
                 return;
             }

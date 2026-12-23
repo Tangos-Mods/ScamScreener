@@ -6,10 +6,10 @@ import eu.tango.scamscreener.gui.base.BaseScreen;
 import eu.tango.scamscreener.review.ReviewEntry;
 import eu.tango.scamscreener.review.ReviewVerdict;
 import eu.tango.scamscreener.training.TrainingCaseExportService;
+import eu.tango.scamscreener.training.TrainingHubClient;
 import eu.tango.scamscreener.training.TrainingUploadReminder;
 import com.mojang.blaze3d.platform.InputConstants;
 
-import java.net.URI;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
@@ -20,14 +20,13 @@ import net.minecraft.network.chat.Component;
  * Minimal in-game Training Hub upload screen.
  */
 public final class TrainingHubScreen extends BaseScreen {
-    private static final URI TRAINING_HUB_URL = URI.create("https://scamscreener.creepans.net/");
     private static final int STATUS_INFO_COLOR = 0xB8B8B8;
     private static final int STATUS_SUCCESS_COLOR = 0x99FF99;
     private static final int STATUS_WARNING_COLOR = 0xFFD27F;
     private static final int STATUS_ERROR_COLOR = 0xFF7F7F;
     private static final int COPY_HINT_COLOR = 0xA8D8FF;
     private static final int COPY_HINT_HOVER_COLOR = 0xD8EEFF;
-    private static final int FORM_TOP = CONTENT_TOP + 106;
+    private static final int FORM_TOP = CONTENT_TOP + 56;
 
     private Button uploadButton;
     private Button openWebsiteButton;
@@ -71,14 +70,12 @@ public final class TrainingHubScreen extends BaseScreen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         int contentWidth = Math.min(420, Math.max(280, this.width - 40));
         int left = centeredX(contentWidth);
         int y = CONTENT_TOP;
         String clientId = ScamScreenerRuntime.getInstance().trainingClientId();
-        String clientIdText = "Client ID: " + clientId + clientIdSuffix();
+        String clientIdText = fit("Client ID: " + clientId + clientIdSuffix(), this.width - left);
         boolean clientIdHovered = isHoveringClientId(mouseX, mouseY);
 
         drawSectionTitle(context, left, y, "Anonymous Upload");
@@ -99,7 +96,7 @@ public final class TrainingHubScreen extends BaseScreen {
         y += 12;
         drawLine(context, left, y, "Export file: " + compactMiddle(ConfigPaths.trainingCasesV2File().toString(), 54));
         y += 12;
-        context.text(this.font, Component.literal(compact(statusText, 72)), left, y, opaqueColor(statusColor));
+        context.text(this.font, Component.literal(fit(statusText, contentWidth)), left, y, opaqueColor(statusColor));
 
         int dataInfoY = FORM_TOP + ROW_HEIGHT + DEFAULT_BUTTON_HEIGHT + 18;
         drawSectionTitle(context, left, dataInfoY, "Inside Minecraft");
@@ -147,7 +144,7 @@ public final class TrainingHubScreen extends BaseScreen {
     }
 
     private void openWebsite() {
-        ConfirmLinkScreen.confirmLinkNow(this, TRAINING_HUB_URL, true);
+        ConfirmLinkScreen.confirmLinkNow(this, TrainingHubClient.DEFAULT_BASE_URI, true);
     }
 
     private void refreshButtons() {
@@ -190,17 +187,6 @@ public final class TrainingHubScreen extends BaseScreen {
     private void setStatus(String text, int color) {
         statusText = text == null || text.isBlank() ? "" : text.trim();
         statusColor = color;
-    }
-
-    private static String compact(String value, int maxLength) {
-        if (value == null || value.isBlank()) {
-            return "";
-        }
-        if (value.length() <= maxLength) {
-            return value;
-        }
-
-        return value.substring(0, Math.max(0, maxLength - 3)) + "...";
     }
 
     private static String compactMiddle(String value, int maxLength) {

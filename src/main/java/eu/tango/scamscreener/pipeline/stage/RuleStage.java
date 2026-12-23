@@ -173,25 +173,25 @@ public final class RuleStage extends Stage {
             reasonIds.add("rule.discord_handle");
         }
 
-        if (linkMatch != null && externalPlatformMatch != null) {
+        if (rules.linkRedirectCombo().score() > 0 && linkMatch != null && externalPlatformMatch != null) {
             totalScore += rules.linkRedirectCombo().score();
             reasonParts.add(rules.linkRedirectCombo().reason(null));
             reasonIds.add("rule.link_redirect_combo");
         }
 
-        if (trustTriggered && paymentMatch != null) {
+        if (rules.trustPaymentCombo().score() > 0 && trustTriggered && paymentMatch != null) {
             totalScore += rules.trustPaymentCombo().score();
             reasonParts.add(rules.trustPaymentCombo().reason(null));
             reasonIds.add("rule.trust_payment_combo");
         }
 
-        if (urgencyTriggered && accountMatch != null) {
+        if (rules.urgencyAccountCombo().score() > 0 && urgencyTriggered && accountMatch != null) {
             totalScore += rules.urgencyAccountCombo().score();
             reasonParts.add(rules.urgencyAccountCombo().reason(null));
             reasonIds.add("rule.urgency_account_combo");
         }
 
-        if ((middlemanMatch != null || middlemanClaimMatch != null) && proofBaitMatch != null) {
+        if (rules.middlemanProofCombo().score() > 0 && (middlemanMatch != null || middlemanClaimMatch != null) && proofBaitMatch != null) {
             totalScore += rules.middlemanProofCombo().score();
             reasonParts.add(rules.middlemanProofCombo().reason(null));
             reasonIds.add("rule.middleman_proof_combo");

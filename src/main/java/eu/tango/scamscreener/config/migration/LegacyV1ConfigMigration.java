@@ -30,6 +30,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -69,6 +70,7 @@ public final class LegacyV1ConfigMigration {
     private final Path whitelistTargetFile;
     private final Path blacklistTargetFile;
     private final Path migrationMarkerFile;
+    private final Set<Path> importedFiles = new HashSet<>();
 
     public static void runDefaultOnce() {
         new LegacyV1ConfigMigration(
@@ -149,15 +151,16 @@ public final class LegacyV1ConfigMigration {
         }
 
         Blacklist blacklist = new Blacklist();
-        for (Path sourceFile : findLegacyFiles(LEGACY_BLACKLIST_FILE_NAMES)) {
-            for (BlacklistEntry entry : readBlacklistEntries(sourceFile)) {
-                blacklist.add(entry.playerUuid(), entry.playerName(), entry.score(), entry.reason(), entry.source());
+        // The text file is older than the JSON files, so their entries are added last and win.
+        for (Path sourceFile : findLegacyFiles(LEGACY_BLACKLIST_TEXT_FILE_NAMES)) {
+            for (UUID playerUuid : readLegacyBlacklistText(sourceFile)) {
+                blacklist.add(playerUuid, "", 50, "migrated-from-v1", BlacklistSource.PLAYER);
             }
         }
 
-        for (Path sourceFile : findLegacyFiles(LEGACY_BLACKLIST_TEXT_FILE_NAMES)) {
-            for (UUID playerUuid : readLegacyBlacklistText(sourceFile)) {
-                blacklist.add(playerUuid, "unknown", 50, "migrated-from-v1", BlacklistSource.PLAYER);
+        for (Path sourceFile : findLegacyFiles(LEGACY_BLACKLIST_FILE_NAMES)) {
+            for (BlacklistEntry entry : readBlacklistEntries(sourceFile)) {
+                blacklist.add(entry.playerUuid(), entry.playerName(), entry.score(), entry.reason(), entry.source());
             }
         }
 
@@ -183,6 +186,10 @@ public final class LegacyV1ConfigMigration {
             if (legacyFile.equals(whitelistTargetFile) || legacyFile.equals(blacklistTargetFile)) {
                 continue;
             }
+            // Files that could not be read stay, so the player can still recover them.
+            if (!importedFiles.contains(legacyFile)) {
+                continue;
+            }
 
             try {
                 Files.deleteIfExists(legacyFile);
@@ -192,7 +199,7 @@ public final class LegacyV1ConfigMigration {
         }
 
         for (Path legacyDirectory : legacyDirectories()) {
-            if (!Files.isDirectory(legacyDirectory)) {
+            if (!Files.isDirectory(legacyDirectory) || containsUnimportedFile(legacyDirectory, legacyFiles)) {
                 continue;
             }
 
@@ -203,6 +210,16 @@ public final class LegacyV1ConfigMigration {
                 ScamScreenerMod.LOGGER.warn("Could not delete legacy config directory {}.", legacyDirectory, exception);
             }
         }
+    }
+
+    private boolean containsUnimportedFile(Path legacyDirectory, Set<Path> legacyFiles) {
+        for (Path legacyFile : legacyFiles) {
+            if (legacyFile.startsWith(legacyDirectory) && !importedFiles.contains(legacyFile)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void writeMigrationMarker() throws IOException {
@@ -415,6 +432,7 @@ public final class LegacyV1ConfigMigration {
                     uuids.add(parsedUuid);
                 }
             }
+            importedFiles.add(sourceFile);
         } catch (IOException exception) {
             ScamScreenerMod.LOGGER.warn("Could not read legacy blacklist text file {}.", sourceFile, exception);
         }
@@ -424,7 +442,9 @@ public final class LegacyV1ConfigMigration {
 
     private JsonElement readJson(Path sourceFile) {
         try (Reader reader = Files.newBufferedReader(sourceFile, StandardCharsets.UTF_8)) {
-            return JsonParser.parseReader(reader);
+            JsonElement root = JsonParser.parseReader(reader);
+            importedFiles.add(sourceFile);
+            return root;
         } catch (IOException | JsonParseException exception) {
             ScamScreenerMod.LOGGER.warn("Could not parse legacy config file {}.", sourceFile, exception);
             return null;
@@ -526,7 +546,8 @@ public final class LegacyV1ConfigMigration {
     }
 
     private static String normalizeName(String rawValue) {
-        if (rawValue == null) {
+        // v1 stored "unknown" for every player whose name it could not resolve.
+        if (rawValue == null || rawValue.trim().equalsIgnoreCase("unknown")) {
             return "";
         }
 

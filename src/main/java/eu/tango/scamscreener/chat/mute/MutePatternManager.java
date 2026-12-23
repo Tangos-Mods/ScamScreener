@@ -15,6 +15,9 @@ import java.util.regex.PatternSyntaxException;
  * Lightweight restored mute-pattern manager for the v1 mute filter flow.
  */
 public final class MutePatternManager {
+    private static final int PATTERN_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static final int MAX_CHECKED_LENGTH = 512;
+
     private final Map<String, Pattern> compiledPatterns = new LinkedHashMap<>();
 
     /**
@@ -33,7 +36,7 @@ public final class MutePatternManager {
             }
 
             try {
-                compiledPatterns.putIfAbsent(normalizedPattern, Pattern.compile(normalizedPattern, Pattern.CASE_INSENSITIVE));
+                compiledPatterns.putIfAbsent(normalizedPattern, Pattern.compile(normalizedPattern, PATTERN_FLAGS));
             } catch (PatternSyntaxException ignored) {
                 // Keep loading valid patterns even if an older persisted pattern is broken.
             }
@@ -76,7 +79,7 @@ public final class MutePatternManager {
         }
 
         try {
-            Pattern compiledPattern = Pattern.compile(normalizedPattern, Pattern.CASE_INSENSITIVE);
+            Pattern compiledPattern = Pattern.compile(normalizedPattern, PATTERN_FLAGS);
             compiledPatterns.put(normalizedPattern, compiledPattern);
             persistPatterns();
             return AddResult.ADDED;
@@ -125,13 +128,10 @@ public final class MutePatternManager {
             return false;
         }
 
-        if (message.length() > 512) {
-            return false;
-        }
-
+        String checkedText = message.length() > MAX_CHECKED_LENGTH ? message.substring(0, MAX_CHECKED_LENGTH) : message;
         for (Pattern pattern : compiledPatterns.values()) {
             try {
-                if (pattern.matcher(message).find()) {
+                if (pattern.matcher(checkedText).find()) {
                     return true;
                 }
             } catch (StackOverflowError ignored) {

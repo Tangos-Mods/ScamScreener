@@ -135,7 +135,8 @@ public final class TrendStore {
     }
 
     private void prune(long nowMs) {
-        while (!recentMessages.isEmpty() && nowMs - recentMessages.peekFirst().timestampMs() > windowMs) {
+        // The absolute age also drops records from the future after the system clock was set back.
+        while (!recentMessages.isEmpty() && Math.abs(nowMs - recentMessages.peekFirst().timestampMs()) > windowMs) {
             removeOldestRecord();
         }
 

@@ -19,7 +19,7 @@ import java.util.Map;
  * Shared v1-style prefixed chat lines for local command feedback.
  */
 public final class ClientMessages {
-    private static final String PREFIX = "[ScamScreener] ";
+    public static final String PREFIX = "[ScamScreener] ";
     private static final String SCAM_WIKI_URL = "https://hypixelskyblock.minecraft.wiki/w/Scams";
 
     private ClientMessages() {
@@ -161,11 +161,11 @@ public final class ClientMessages {
         return prefixed().append(Component.literal("Mute filter disabled.").withStyle(ChatFormatting.GRAY));
     }
 
-    public static MutableComponent mutePatternAdded(String pattern) {
+    public static MutableComponent mutePatternAdded(String pattern, boolean filterEnabled) {
         return prefixed()
             .append(Component.literal("Mute pattern added: ").withStyle(ChatFormatting.GRAY))
             .append(Component.literal(displayValue(pattern)).withStyle(ChatFormatting.YELLOW))
-            .append(Component.literal(".").withStyle(ChatFormatting.GRAY));
+            .append(Component.literal(filterEnabled ? "." : ". The mute filter is off, turn it on with /ss mute.").withStyle(ChatFormatting.GRAY));
     }
 
     public static MutableComponent mutePatternAlreadyExists(String pattern) {
@@ -399,7 +399,12 @@ public final class ClientMessages {
             .append(Component.literal(" reviewed cases for Training Hub to ").withStyle(ChatFormatting.GRAY))
             .append(Component.literal(exportPath).withStyle(ChatFormatting.YELLOW))
             .append(Component.literal(". ").withStyle(ChatFormatting.GRAY))
-            .append(Component.literal("[Open Hub]").withStyle(ChatFormatting.YELLOW, ChatFormatting.ITALIC));
+            .append(urlActionTag(
+                "Open Hub",
+                ChatFormatting.YELLOW,
+                Component.literal("Open the Training Hub in your browser."),
+                TrainingHubClient.DEFAULT_BASE_URI.toString()
+            ));
     }
 
     public static MutableComponent trainingCasesExportStarted() {
@@ -426,7 +431,7 @@ public final class ClientMessages {
     }
 
     public static MutableComponent trainingUploadNoCasesAvailable() {
-        return error("No reviewed SAFE/RISK cases are available for upload.");
+        return error("No reviewed SAFE/RISK cases are available.");
     }
 
     public static MutableComponent trainingUploadReminder(int caseCount) {
@@ -491,6 +496,10 @@ public final class ClientMessages {
                 .append(Component.literal("Training upload duplicate: ").withStyle(ChatFormatting.GRAY))
                 .append(Component.literal(String.valueOf(Math.max(0, result.caseCount()))).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
                 .append(Component.literal(" cases already existed on the server.").withStyle(ChatFormatting.GRAY));
+            case "quarantined" -> prefixed()
+                .append(Component.literal("Training upload received: ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(String.valueOf(Math.max(0, result.caseCount()))).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
+                .append(Component.literal(" cases held back for a moderator check.").withStyle(ChatFormatting.GRAY));
             case "quota-exceeded" -> prefixed()
                 .append(Component.literal("Training upload stopped: ").withStyle(ChatFormatting.RED))
                 .append(Component.literal(displayValue(result.detail())).withStyle(ChatFormatting.YELLOW));
@@ -509,14 +518,6 @@ public final class ClientMessages {
             .append(Component.literal(", legit=").withStyle(ChatFormatting.GRAY))
             .append(Component.literal(String.valueOf(Math.max(0, legitCount))).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
             .append(Component.literal(".").withStyle(ChatFormatting.GRAY));
-    }
-
-    public static MutableComponent caseReviewNeedsCaseSelection() {
-        return error("No case selected. Mark at least one message as Context or Signal.");
-    }
-
-    public static MutableComponent caseReviewNeedsSignalSelection() {
-        return error("Risk review needs at least one Signal message.");
     }
 
     public static MutableComponent caseReviewSaved(int includedCount, int signalCount, ReviewVerdict verdict) {

@@ -9,6 +9,7 @@ import eu.tango.scamscreener.review.ReviewVerdict;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.net.ConnectException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -52,6 +53,35 @@ class TrainingHubUploadWorkerTest {
         assertFalse(worker.isRunning());
         assertTrue(replies.stream().anyMatch(message -> message.contains("Training upload started")));
         assertTrue(replies.stream().anyMatch(message -> message.contains("Training upload accepted: 1 cases")));
+    }
+
+    @Test
+    void reportsQuarantinedUploadAsReceivedWithoutRetry() throws Exception {
+        List<String> replies = new CopyOnWriteArrayList<>();
+        AtomicInteger uploadCalls = new AtomicInteger();
+        TrainingHubUploadWorker worker = createWorker(
+            new TrainingCaseExportService("client-quarantined"),
+            List.of(reviewedEntry("review-6", ReviewVerdict.RISK, 6_000L)),
+            (trainingClientId, trainingCasesFile) -> {
+                uploadCalls.incrementAndGet();
+                return CompletableFuture.supplyAsync(() -> TrainingHubClient.parseUploadResponse(
+                    202,
+                    "{\"status\":\"quarantined\",\"uploadId\":13,\"caseCount\":1,\"quarantinedCases\":1}"
+                ));
+            },
+            replies
+        );
+
+        try {
+            assertTrue(worker.startUpload());
+            waitUntilIdle(worker);
+        } finally {
+            worker.shutdown();
+        }
+
+        assertEquals(1, uploadCalls.get());
+        assertEquals(2, replies.size(), replies.toString());
+        assertTrue(replies.getLast().contains("Training upload received: 1 cases"), replies.toString());
     }
 
     @Test
@@ -140,6 +170,31 @@ class TrainingHubUploadWorkerTest {
 
         assertEquals(0, uploadCalls.get());
         assertTrue(replies.stream().anyMatch(message -> message.contains("Training upload aborted: No reviewed SAFE/RISK cases are available for upload.")));
+    }
+
+    @Test
+    void namesAnUnreachableHub() throws Exception {
+        List<String> replies = new CopyOnWriteArrayList<>();
+        RuntimeConfig config = new RuntimeConfig();
+        config.setTrainingUploadRetryCount(0);
+        TrainingHubUploadWorker worker = new TrainingHubUploadWorker(
+            new TrainingCaseExportService("client-offline"),
+            () -> List.of(reviewedEntry("review-5", ReviewVerdict.RISK, 5_000L)),
+            () -> config,
+            daemonExecutor("ScamScreener-TrainingUpload-Test-Offline"),
+            (service, reviewEntries) -> service.exportReviewedCases(reviewEntries, tempDir.resolve("training-cases-v2-offline.jsonl")),
+            (trainingClientId, trainingCasesFile) -> CompletableFuture.failedFuture(new ConnectException()),
+            text -> replies.add(text.getString())
+        );
+
+        try {
+            assertTrue(worker.startUpload());
+            waitUntilIdle(worker);
+        } finally {
+            worker.shutdown();
+        }
+
+        assertTrue(replies.stream().anyMatch(message -> message.contains("Training upload aborted: Training Hub is not reachable.")), replies.toString());
     }
 
     private TrainingHubUploadWorker createWorker(

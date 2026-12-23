@@ -39,14 +39,13 @@ Diese Daten werden spaeter vom Dev im IDE fuer Training/Tuning genutzt.
 
 ## Export fuer den Dev
 
-- Button: `Export for Dev` (im Review-Screen oder Main-Screen)
-- Command: `/scamscreener review export`
+- Button: `Contribute Training Data` (im Review-Screen oder Main-Screen), dann `Upload`
+- Command: `/scamscreener training upload`
+- Nur lokal exportieren, ohne Upload: `/scamscreener review export`
 
 Es wird genau eine Datei geschrieben:
 
 - `training-cases-v2.jsonl`
-
-Diese Datei laedst du im Training Hub hoch (`server/`).
 
 ## Was wird exportiert?
 
@@ -62,11 +61,9 @@ Diese Datei laedst du im Training Hub hoch (`server/`).
 
 ## Training Hub Upload
 
-1. Export im Spiel ausfuehren (`Export for Dev` oder `/scamscreener review export`).
-2. Webseite im Browser oeffnen (`server` Deployment).
-3. Registrieren/Anmelden.
-4. `training-cases-v2.jsonl` im Upload-Fenster hochladen.
-5. Im Dashboard siehst du deine eigenen Beitraege.
+1. `Contribute Training Data` oeffnen.
+2. `Upload` klicken. Die Datei wird neu geschrieben und anonym mit deiner lokalen Client-ID hochgeladen, ein Login im Mod ist nicht noetig.
+3. Optional: `Open Training Hub` oeffnet die Webseite, dort kannst du die Client-ID mit deinem Account verknuepfen.
 
 ## Typische Fehler
 

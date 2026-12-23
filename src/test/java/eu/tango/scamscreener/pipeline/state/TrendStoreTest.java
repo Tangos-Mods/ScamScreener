@@ -59,4 +59,12 @@ class TrendStoreTest {
         assertEquals(2, snapshot.matchingMessageCount());
         assertEquals(2, snapshot.distinctSenderCount());
     }
+
+    @Test
+    void entriesFromAClockThatRanAheadExpire() {
+        TrendStore store = new TrendStore(45_000L, 200);
+        store.record(new ChatEvent("add me on discord", UUID.randomUUID(), "Alpha", 3_600_000L, ChatSourceType.PLAYER));
+
+        assertFalse(store.snapshotFor(new ChatEvent("add me on discord", UUID.randomUUID(), "Beta", 1_000L, ChatSourceType.PLAYER)).hasTrend());
+    }
 }

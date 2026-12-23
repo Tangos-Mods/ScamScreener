@@ -206,9 +206,11 @@ public final class ScamScreenerRuntime {
         BlacklistEvent.EVENT.invoker().onBlacklistChanged(PlayerListChangeType.RELOADED, null);
         queueBlacklistUuidLookupsForMissingEntries();
 
+        // Empty the queue first, so a lower limit does not save trimmed old entries over the edited file.
+        reviewStore.replaceAll(List.of());
+        reviewStore.setMaxEntries(runtimeConfig.review().maxEntries());
         reviewConfigStore.reload();
         reviewConfigStore.loadInto(reviewStore);
-        reviewStore.setMaxEntries(runtimeConfig.review().maxEntries());
         mutePatternManager.reloadFromConfig(runtimeConfig);
 
         rebuildPipelineEngine();

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PipelineEngineTest {
@@ -110,6 +111,56 @@ class PipelineEngineTest {
         assertEquals("BehaviorStage", decision.getDecidedByStage());
         assertEquals(60, decision.getTotalScore());
         assertEquals(List.of("rule-hit", "behavior-block"), decision.getReasons());
+    }
+
+    @Test
+    void aFailingStageCountsAsNoResult() {
+        PipelineEngine engine = new PipelineEngine(List.of(
+            new RecordingStage("ForeignStage", null, (name, message) -> {
+                throw new IllegalStateException("boom");
+            }),
+            new RecordingStage("RuleStage", null, (name, message) -> StageResult.score(name, 5, "rule-hit"))
+        ), 5);
+
+        PipelineDecision decision = engine.evaluate("hello world");
+
+        assertEquals(PipelineDecision.Outcome.REVIEW, decision.getOutcome());
+        assertEquals(2, decision.getStageResults().size());
+        assertEquals("ForeignStage", decision.getStageResults().getFirst().getStageName());
+    }
+
+    @Test
+    void aLineWithoutPointsNeverNeedsAReview() {
+        PipelineEngine engine = new PipelineEngine(List.of(
+            new RecordingStage("RuleStage", null, (name, message) -> StageResult.pass(name))
+        ), 0);
+
+        assertEquals(PipelineDecision.Outcome.IGNORE, engine.evaluate("hello world").getOutcome());
+    }
+
+    @Test
+    void theTotalScoreStopsAtTheMaximum() {
+        PipelineEngine engine = new PipelineEngine(List.of(
+            new RecordingStage("ForeignStage", null, (name, message) -> StageResult.score(name, Integer.MAX_VALUE, "known scammer")),
+            new RecordingStage("RuleStage", null, (name, message) -> StageResult.score(name, 5, "rule-hit"))
+        ), 5);
+
+        PipelineDecision decision = engine.evaluate("hello world");
+
+        assertEquals(PipelineDecision.Outcome.REVIEW, decision.getOutcome());
+        assertEquals(Integer.MAX_VALUE, decision.getTotalScore());
+    }
+
+    @Test
+    void anonymousStagesHaveAName() {
+        Stage stage = new Stage() {
+            @Override
+            protected StageResult evaluate(ChatEvent chatEvent) {
+                return pass();
+            }
+        };
+
+        assertFalse(stage.apply("hello world").getStageName().isBlank());
     }
 
     @FunctionalInterface

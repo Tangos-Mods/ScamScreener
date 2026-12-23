@@ -135,6 +135,93 @@ class LegacyV1ConfigMigrationTest {
         assertTrue(migratedWhitelist.playerUuids().contains(existingUuid.toString()));
     }
 
+    @Test
+    void importsEveryPlayerThatV1StoredAsUnknown() throws IOException {
+        Path configRoot = tempDir.resolve("config");
+        Path v2Directory = configRoot.resolve("scamscreener");
+        Path blacklistTarget = v2Directory.resolve("blacklist.json");
+        Files.createDirectories(configRoot);
+        Files.writeString(
+            configRoot.resolve("scam-screener-blacklist.txt"),
+            "123e4567-e89b-12d3-a456-426614174000\n223e4567-e89b-12d3-a456-426614174000\n",
+            StandardCharsets.UTF_8
+        );
+        Files.writeString(
+            configRoot.resolve("scam-screener-blacklist.json"),
+            """
+            [
+              { "uuid": "323e4567-e89b-12d3-a456-426614174000", "name": "unknown" },
+              { "uuid": "423e4567-e89b-12d3-a456-426614174000", "name": "unknown" }
+            ]
+            """,
+            StandardCharsets.UTF_8
+        );
+
+        new LegacyV1ConfigMigration(
+            configRoot,
+            v2Directory,
+            v2Directory.resolve("whitelist.json"),
+            blacklistTarget,
+            v2Directory.resolve(".v1-to-v2-migration.done")
+        ).runOnce();
+
+        assertEquals(4, readJson(blacklistTarget, BlacklistConfig.class).entries().size());
+    }
+
+    @Test
+    void editedV1EntriesWinOverTheOldTextFile() throws IOException {
+        Path configRoot = tempDir.resolve("config");
+        Path v2Directory = configRoot.resolve("scamscreener");
+        Path blacklistTarget = v2Directory.resolve("blacklist.json");
+        Files.createDirectories(configRoot);
+        Files.writeString(
+            configRoot.resolve("scam-screener-blacklist.txt"),
+            "123e4567-e89b-12d3-a456-426614174000\n",
+            StandardCharsets.UTF_8
+        );
+        Files.writeString(
+            configRoot.resolve("scam-screener-blacklist.json"),
+            """
+            [
+              { "uuid": "123e4567-e89b-12d3-a456-426614174000", "name": "Alpha", "score": 90, "reason": "took my hyperion" }
+            ]
+            """,
+            StandardCharsets.UTF_8
+        );
+
+        new LegacyV1ConfigMigration(
+            configRoot,
+            v2Directory,
+            v2Directory.resolve("whitelist.json"),
+            blacklistTarget,
+            v2Directory.resolve(".v1-to-v2-migration.done")
+        ).runOnce();
+
+        BlacklistEntry entry = readJson(blacklistTarget, BlacklistConfig.class).entries().getFirst();
+        assertEquals("Alpha", entry.playerName());
+        assertEquals(90, entry.score());
+        assertEquals("took my hyperion", entry.reason());
+    }
+
+    @Test
+    void keepsLegacyFilesThatCouldNotBeRead() throws IOException {
+        Path configRoot = tempDir.resolve("config");
+        Path v2Directory = configRoot.resolve("scamscreener");
+        Path legacyBlacklist = configRoot.resolve("scam-screener").resolve("scam-screener-blacklist.json");
+        Files.createDirectories(legacyBlacklist.getParent());
+        Files.writeString(legacyBlacklist, "{ \"entries\": [ { \"name\": \"KnownScam", StandardCharsets.UTF_8);
+
+        new LegacyV1ConfigMigration(
+            configRoot,
+            v2Directory,
+            v2Directory.resolve("whitelist.json"),
+            v2Directory.resolve("blacklist.json"),
+            v2Directory.resolve(".v1-to-v2-migration.done")
+        ).runOnce();
+
+        assertTrue(Files.exists(legacyBlacklist));
+    }
+
     private static <T> T readJson(Path path, Class<T> type) throws IOException {
         try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             return GSON.fromJson(reader, type);
