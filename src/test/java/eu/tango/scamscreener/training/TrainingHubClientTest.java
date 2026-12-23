@@ -61,6 +61,30 @@ class TrainingHubClientTest {
     }
 
     @Test
+    void parsesQuarantinedUploadResponseAsReceived() {
+        TrainingHubClient.UploadResult result = TrainingHubClient.parseUploadResponse(
+            202,
+            """
+                {
+                  "status": "quarantined",
+                  "uploadId": 13,
+                  "caseCount": 2,
+                  "acceptedCases": 0,
+                  "quarantinedCases": 2,
+                  "insertedCases": 0,
+                  "updatedCases": 0,
+                  "skippedRejectedCases": 0,
+                  "sha256": "abc"
+                }
+                """
+        );
+
+        assertEquals("quarantined", result.status());
+        assertEquals(13L, result.uploadId());
+        assertEquals(2, result.caseCount());
+    }
+
+    @Test
     void parsesQuotaExceededUploadResponseFromRateLimitStatus() {
         TrainingHubClient.UploadResult result = TrainingHubClient.parseUploadResponse(
             429,
@@ -149,7 +173,7 @@ class TrainingHubClientTest {
                 .get(10, TimeUnit.SECONDS);
 
             assertNotNull(result);
-            assertTrue(Set.of("accepted", "duplicate", "quota-exceeded").contains(result.status()));
+            assertTrue(Set.of("accepted", "duplicate", "quarantined", "quota-exceeded").contains(result.status()));
         } catch (ExecutionException exception) {
             Throwable rootCause = rootCause(exception);
             assertTrue(

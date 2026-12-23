@@ -53,6 +53,7 @@ Screens:
 
 Training Hub and profiler:
 - Uploads, the update check and name lookups no longer wait forever for a server that does not answer, and rate-limited uploads are no longer retried.
+- An upload whose cases are all held back by the content rules of the Training Hub was reported as failed and sent again. It now shows as received and held back for a moderator check.
 - Exported stage reasons no longer contain UUIDs.
 - The profiler counted nested phases twice.
 

@@ -496,6 +496,10 @@ public final class ClientMessages {
                 .append(Component.literal("Training upload duplicate: ").withStyle(ChatFormatting.GRAY))
                 .append(Component.literal(String.valueOf(Math.max(0, result.caseCount()))).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
                 .append(Component.literal(" cases already existed on the server.").withStyle(ChatFormatting.GRAY));
+            case "quarantined" -> prefixed()
+                .append(Component.literal("Training upload received: ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(String.valueOf(Math.max(0, result.caseCount()))).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
+                .append(Component.literal(" cases held back for a moderator check.").withStyle(ChatFormatting.GRAY));
             case "quota-exceeded" -> prefixed()
                 .append(Component.literal("Training upload stopped: ").withStyle(ChatFormatting.RED))
                 .append(Component.literal(displayValue(result.detail())).withStyle(ChatFormatting.YELLOW));

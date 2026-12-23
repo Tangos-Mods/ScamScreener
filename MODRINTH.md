@@ -12,4 +12,5 @@ This release adds Minecraft `26.4.x` support and fixes a long list of edge cases
 - screens fit every GUI scale, and searches, filters and typed text survive resizing the window
 - case review shows all messages in the right order and no longer creates duplicate cases
 - uploads and the update check no longer hang when a server does not answer
+- a training upload that is held back for a moderator check is no longer shown as failed
 - `rules.json` is migrated automatically, your own values stay

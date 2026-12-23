@@ -70,6 +70,16 @@ class ClientMessagesTest {
     }
 
     @Test
+    void quarantinedTrainingUploadIsReportedAsReceived() {
+        TrainingHubClient.UploadResult result = new TrainingHubClient.UploadResult("quarantined", 13L, 2, 0, 0, "", "abc");
+
+        assertEquals(
+            "[ScamScreener] Training upload received: 2 cases held back for a moderator check.",
+            ClientMessages.trainingUploadCompleted(result).getString()
+        );
+    }
+
+    @Test
     void trainingUploadReminderMatchesExpectedTextAndActions() {
         MutableComponent message = ClientMessages.trainingUploadReminder(7);
 

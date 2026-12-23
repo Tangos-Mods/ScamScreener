@@ -77,8 +77,9 @@ public final class TrainingHubClient {
     static UploadResult parseUploadResponse(int statusCode, String body) {
         JsonObject json = parseJsonObject(body);
         String responseStatus = stringValue(json, "status").toLowerCase(Locale.ROOT);
-        if ((statusCode == 200 || statusCode == 201 || statusCode == 429)
-            && ("accepted".equals(responseStatus) || "duplicate".equals(responseStatus) || "quota-exceeded".equals(responseStatus))) {
+        if ((statusCode == 200 || statusCode == 201 || statusCode == 202 || statusCode == 429)
+            && ("accepted".equals(responseStatus) || "duplicate".equals(responseStatus)
+                || "quarantined".equals(responseStatus) || "quota-exceeded".equals(responseStatus))) {
             return new UploadResult(
                 responseStatus,
                 longValue(json, "uploadId"),

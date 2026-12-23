@@ -56,6 +56,35 @@ class TrainingHubUploadWorkerTest {
     }
 
     @Test
+    void reportsQuarantinedUploadAsReceivedWithoutRetry() throws Exception {
+        List<String> replies = new CopyOnWriteArrayList<>();
+        AtomicInteger uploadCalls = new AtomicInteger();
+        TrainingHubUploadWorker worker = createWorker(
+            new TrainingCaseExportService("client-quarantined"),
+            List.of(reviewedEntry("review-6", ReviewVerdict.RISK, 6_000L)),
+            (trainingClientId, trainingCasesFile) -> {
+                uploadCalls.incrementAndGet();
+                return CompletableFuture.supplyAsync(() -> TrainingHubClient.parseUploadResponse(
+                    202,
+                    "{\"status\":\"quarantined\",\"uploadId\":13,\"caseCount\":1,\"quarantinedCases\":1}"
+                ));
+            },
+            replies
+        );
+
+        try {
+            assertTrue(worker.startUpload());
+            waitUntilIdle(worker);
+        } finally {
+            worker.shutdown();
+        }
+
+        assertEquals(1, uploadCalls.get());
+        assertEquals(2, replies.size(), replies.toString());
+        assertTrue(replies.getLast().contains("Training upload received: 1 cases"), replies.toString());
+    }
+
+    @Test
     void stopsWithoutRetryOnUploadRejection() throws Exception {
         List<String> replies = new CopyOnWriteArrayList<>();
         AtomicInteger uploadCalls = new AtomicInteger();
