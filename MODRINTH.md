@@ -1,4 +1,4 @@
-## ScamScreener 2.8.0
+## ScamScreener 27.1
 
 This release adds Minecraft `26.4.x` support and fixes a long list of edge cases, most importantly that private messages were never checked.
 
@@ -13,4 +13,5 @@ This release adds Minecraft `26.4.x` support and fixes a long list of edge cases
 - case review shows all messages in the right order and no longer creates duplicate cases
 - uploads and the update check no longer hang when a server does not answer
 - a training upload that is held back for a moderator check is no longer shown as failed
+- version numbers now follow year and patch: `27.1` is the release after `2.7.0`
 - `rules.json` is migrated automatically, your own values stay
