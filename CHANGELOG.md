@@ -2,12 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
-## 2.8.0 - 2026-12-23
+## 27.1 - 2026-12-23
 
 ### Added
 - Support for Minecraft `26.4.x`.
 
 ### Changed
+- Version numbers now follow `<year>.<patch>`, starting with `27.1`, the release after `2.7.0`.
 - Ported all screens and the profiler HUD to the `26.4` rendering API, where the mouse position comes from `GuiGraphicsExtractor` instead of method parameters.
 - `26.4.x` needs Fabric Loader `>= 0.20.0` because Fabric API requires it there. The other Minecraft versions stay at `>= 0.19.3`.
 - Your own chat messages are no longer screened.
