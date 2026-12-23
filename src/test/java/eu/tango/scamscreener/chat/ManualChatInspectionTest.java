@@ -1,6 +1,5 @@
 package eu.tango.scamscreener.chat;
 
-import eu.tango.scamscreener.ScamScreenerMod;
 import eu.tango.scamscreener.config.data.RulesConfig;
 import eu.tango.scamscreener.lists.Blacklist;
 import eu.tango.scamscreener.lists.Whitelist;
@@ -31,10 +30,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
      * {@code .\gradlew.bat manualChatInspection}
      *
      * <p>The test prints the result for each line to the terminal and also writes
-     * the same output to a version-specific report in {@code build/reports/manual-chat-inspection/}.
+     * the same output to {@code versions/<minecraft>/build/reports/manual-chat-inspection/report.txt}.
  */
 class ManualChatInspectionTest {
     private static final String INPUT_RESOURCE = "/manual-chat-inspection-input.txt";
+    // Relative to versions/<minecraft>, where Gradle runs the tests, so parallel targets do not share the file
+    private static final Path REPORT_PATH = Path.of("build", "reports", "manual-chat-inspection", "report.txt");
 
     @Test
     void writesInspectionReportForConfiguredMessages() throws IOException {
@@ -67,14 +68,13 @@ class ManualChatInspectionTest {
             appendResult(reportLines, index + 1, rawLine, result);
         }
 
-        Path reportPath = reportPath();
-        Files.createDirectories(reportPath.getParent());
-        Files.write(reportPath, reportLines, StandardCharsets.UTF_8);
+        Files.createDirectories(REPORT_PATH.getParent());
+        Files.write(REPORT_PATH, reportLines, StandardCharsets.UTF_8);
         System.out.println(String.join(System.lineSeparator(), reportLines));
-        System.out.println("Report written to: " + reportPath.toAbsolutePath());
+        System.out.println("Report written to: " + REPORT_PATH.toAbsolutePath());
 
-        assertTrue(Files.exists(reportPath));
-        assertTrue(Files.size(reportPath) > 0L);
+        assertTrue(Files.exists(REPORT_PATH));
+        assertTrue(Files.size(REPORT_PATH) > 0L);
     }
 
     private static InspectionResult inspect(String rawLine, RecentChatCache recentChatCache, PipelineEngine engine) {
@@ -146,22 +146,6 @@ class ManualChatInspectionTest {
         }
 
         return String.join(" | ", decision.getReasons());
-    }
-
-    private static Path reportPath() {
-        Path current = Path.of("").toAbsolutePath();
-        while (current != null) {
-            if (Files.exists(current.resolve("settings.gradle.kts"))) {
-                return current.resolve("build")
-                    .resolve("reports")
-                    .resolve("manual-chat-inspection")
-                    .resolve("report-" + ScamScreenerMod.MINECRAFT + ".txt");
-            }
-
-            current = current.getParent();
-        }
-
-        return Path.of("build", "reports", "manual-chat-inspection", "report-" + ScamScreenerMod.MINECRAFT + ".txt");
     }
 
     private static List<String> loadConfiguredMessages() throws IOException {

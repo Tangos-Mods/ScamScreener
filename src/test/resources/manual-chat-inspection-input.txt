@@ -3,7 +3,7 @@
 # Run:
 #   .\gradlew.bat manualChatInspection
 # Report:
-#   build/reports/manual-chat-inspection/report.txt
+#   versions/<minecraft>/build/reports/manual-chat-inspection/report.txt
 
 # Expected PLAYER
 [241] [MVP+] Pankraz01: hi
