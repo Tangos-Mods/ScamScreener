@@ -1,6 +1,5 @@
 package eu.tango.scamscreener.gui.screen;
 
-import eu.tango.scamscreener.chat.ChatLineClassifier;
 import eu.tango.scamscreener.gui.base.BaseScreen;
 import eu.tango.scamscreener.message.AlertContextRegistry;
 import eu.tango.scamscreener.pipeline.data.PipelineDecision;
@@ -70,14 +69,13 @@ public final class AlertInfoScreen extends BaseScreen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         renderTextBox(context);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (isInsideTextArea(mouseX, mouseY) && maxScroll > 0) {
+        if (verticalAmount != 0 && isInsideTextArea(mouseX, mouseY) && maxScroll > 0) {
             scrollBy(verticalAmount > 0 ? -3 : 3);
             return true;
         }
@@ -227,19 +225,19 @@ public final class AlertInfoScreen extends BaseScreen {
                 continue;
             }
 
-            String normalizedMessage = normalizeDisplayedMessage(caseMessage.getCleanText());
+            String normalizedMessage = normalizeText(caseMessage.getCleanText());
             if (!normalizedMessage.isBlank()) {
                 uniqueMessages.add(normalizedMessage);
             }
         }
         for (String capturedMessage : context.capturedMessages()) {
-            String normalizedMessage = normalizeDisplayedMessage(capturedMessage);
+            String normalizedMessage = normalizeText(capturedMessage);
             if (!normalizedMessage.isBlank()) {
                 uniqueMessages.add(normalizedMessage);
             }
         }
 
-        String normalizedMessage = normalizeDisplayedMessage(context.rawMessage());
+        String normalizedMessage = normalizeText(context.rawMessage());
         if (!normalizedMessage.isBlank()) {
             uniqueMessages.add(normalizedMessage);
         }
@@ -386,10 +384,6 @@ public final class AlertInfoScreen extends BaseScreen {
         }
 
         return value.replace('\n', ' ').replace('\r', ' ').trim();
-    }
-
-    private static String normalizeDisplayedMessage(String value) {
-        return ChatLineClassifier.displayMessageOnly(normalizeText(value));
     }
 
     private static int clamp(int value, int min, int max) {

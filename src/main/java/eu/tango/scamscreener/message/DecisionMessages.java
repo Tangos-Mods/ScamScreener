@@ -1,6 +1,7 @@
 package eu.tango.scamscreener.message;
 
 import eu.tango.scamscreener.chat.ChatLineClassifier;
+import eu.tango.scamscreener.lists.BlacklistEntry;
 import eu.tango.scamscreener.pipeline.data.PipelineDecision;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -18,7 +19,7 @@ import eu.tango.scamscreener.pipeline.data.ChatEvent;
  * staying small enough for the current v2 pipeline state.
  */
 public final class DecisionMessages {
-    private static final String WARNING_BORDER = "====================================";
+    public static final String WARNING_BORDER = "====================================";
 
     private DecisionMessages() {
     }
@@ -56,14 +57,14 @@ public final class DecisionMessages {
      * Creates the warning shown for explicit blacklist matches.
      *
      * @param chatEvent the evaluated chat event
-     * @param decision the final pipeline decision
+     * @param entry the matching blacklist entry, when still present
      * @return the formatted blacklist warning
      */
-    public static MutableComponent blacklistWarning(ChatEvent chatEvent, PipelineDecision decision) {
+    public static MutableComponent blacklistWarning(ChatEvent chatEvent, BlacklistEntry entry) {
         String player = safePlayer(chatEvent);
-        int scoreValue = decision == null ? 0 : Math.max(0, decision.getTotalScore());
+        int scoreValue = entry == null ? 0 : entry.score();
         String score = String.valueOf(scoreValue);
-        String reason = primaryReason(decision, "Matched a blacklist entry.");
+        String reason = entry == null || !entry.hasReason() ? "Matched a blacklist entry." : entry.reason();
         String playerScoreLine = player + " | " + score;
 
         MutableComponent message = Component.empty()
@@ -90,19 +91,6 @@ public final class DecisionMessages {
         }
 
         return chatEvent.getSenderName().trim();
-    }
-
-    private static String primaryReason(PipelineDecision decision, String fallback) {
-        if (decision == null || decision.getReasons().isEmpty()) {
-            return fallback;
-        }
-
-        String reason = decision.getReasons().get(0);
-        if (reason == null || reason.isBlank()) {
-            return fallback;
-        }
-
-        return reason;
     }
 
     private static ChatFormatting severityColor(AlertSeverity severity) {

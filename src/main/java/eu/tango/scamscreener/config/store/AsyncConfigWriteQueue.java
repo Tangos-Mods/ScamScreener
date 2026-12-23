@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -157,7 +158,15 @@ final class AsyncConfigWriteQueue {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            Files.writeString(write.path(), write.payload(), StandardCharsets.UTF_8);
+            // A linked config file stays a link, the file behind it is replaced.
+            Path target = Files.isSymbolicLink(write.path())
+                ? write.path().resolveSibling(Files.readSymbolicLink(write.path()))
+                : write.path();
+            // Moving a finished file into place keeps the old one intact when the write is interrupted.
+            Path tempFile = target.resolveSibling(target.getFileName() + ".tmp");
+            // writeString() would reject text that was cut in the middle of an emoji.
+            Files.write(tempFile, write.payload().getBytes(StandardCharsets.UTF_8));
+            Files.move(tempFile, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException exception) {
             ScamScreenerMod.LOGGER.error("Failed to write config to {}.", write.path(), exception);
         } finally {

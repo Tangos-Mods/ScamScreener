@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class ChatPipelineListenerTest {
@@ -212,6 +213,21 @@ public class ChatPipelineListenerTest {
         assertEquals(ChatSourceType.PLAYER, playerEvent.getSourceType());
         assertEquals("Pankraz01", playerEvent.getSenderName());
         assertEquals("add me on discord", playerEvent.getRawMessage());
+    }
+
+    @Test
+    void senderBackedChatMessagesWithAColonStillEnterAsPlayerMessages() {
+        ChatEvent playerEvent = ChatPipelineListener.classifyChatMessage(
+            Component.literal("<Pankraz01> my discord: tango"),
+            new GameProfile(UUID.fromString("123e4567-e89b-12d3-a456-426614174000"), "Pankraz01"),
+            null,
+            Instant.ofEpochMilli(3_000L),
+            32767
+        );
+
+        assertNotNull(playerEvent);
+        assertEquals(ChatSourceType.PLAYER, playerEvent.getSourceType());
+        assertEquals("Pankraz01", playerEvent.getSenderName());
     }
 
     @Test

@@ -24,6 +24,7 @@ import eu.tango.scamscreener.gui.screen.RulesSettingsScreen;
 import eu.tango.scamscreener.gui.screen.RuntimeSettingsScreen;
 import eu.tango.scamscreener.gui.screen.WhitelistScreen;
 import eu.tango.scamscreener.lists.BlacklistEntry;
+import eu.tango.scamscreener.lists.PlayerUuidLookup;
 import eu.tango.scamscreener.lists.WhitelistEntry;
 import eu.tango.scamscreener.message.AlertContextRegistry;
 import eu.tango.scamscreener.message.ClientMessages;
@@ -363,9 +364,10 @@ public final class ScamScreenerCommandHandler {
     }
 
     private static int addMutePattern(FabricClientCommandSource source, String pattern) {
-        var result = ScamScreenerRuntime.getInstance().mutePatternManager().addPattern(pattern);
+        var mutePatternManager = ScamScreenerRuntime.getInstance().mutePatternManager();
+        var result = mutePatternManager.addPattern(pattern);
         if (result == eu.tango.scamscreener.chat.mute.MutePatternManager.AddResult.ADDED) {
-            source.sendFeedback(ClientMessages.mutePatternAdded(pattern));
+            source.sendFeedback(ClientMessages.mutePatternAdded(pattern, mutePatternManager.isEnabled()));
             return 1;
         }
         if (result == eu.tango.scamscreener.chat.mute.MutePatternManager.AddResult.ALREADY_EXISTS) {
@@ -483,6 +485,11 @@ public final class ScamScreenerCommandHandler {
         }
 
         ScamScreenerRuntime runtime = ScamScreenerRuntime.getInstance();
+        if (TrainingCaseExportService.countExportableReviewedCases(runtime.reviewStore().entries()) <= 0) {
+            source.sendError(ClientMessages.trainingUploadNoCasesAvailable());
+            return 0;
+        }
+
         source.sendFeedback(ClientMessages.trainingCasesExportStarted());
         runtime.trainingCaseExportService()
             .exportReviewedCasesAsync(runtime.reviewStore().entries())
@@ -588,13 +595,15 @@ public final class ScamScreenerCommandHandler {
     }
 
     private static int addBlacklist(FabricClientCommandSource source, PlayerTarget target, int score, String reason) {
-        BlacklistAccess blacklist = ScamScreenerRuntime.getInstance().blacklist();
-        boolean stored = blacklist.add(target.playerUuid(), target.playerName(), score, normalizeReason(reason));
+        ScamScreenerRuntime runtime = ScamScreenerRuntime.getInstance();
+        boolean stored = runtime.blacklist().add(target.playerUuid(), target.playerName(), score, normalizeReason(reason));
         if (!stored) {
             source.sendError(ClientMessages.blacklistUpdateFailed());
             return 0;
         }
 
+        // The whitelist wins over the blacklist, the player would still count as trusted.
+        removeFromWhitelist(runtime.whitelist(), target);
         refreshCommandCompletions();
         source.sendFeedback(ClientMessages.blacklistUpdated(target.displayValue(), score));
         return 1;
@@ -646,11 +655,8 @@ public final class ScamScreenerCommandHandler {
         }
 
         String trimmedValue = rawValue.trim();
-        try {
-            return new PlayerTarget(UUID.fromString(trimmedValue), "");
-        } catch (IllegalArgumentException ignored) {
-            return new PlayerTarget(null, trimmedValue);
-        }
+        UUID playerUuid = PlayerUuidLookup.parseUuid(trimmedValue);
+        return new PlayerTarget(playerUuid, playerUuid == null ? trimmedValue : "");
     }
 
     private static String normalizeReason(String rawValue) {

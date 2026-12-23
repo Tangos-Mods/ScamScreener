@@ -103,7 +103,7 @@ public final class ContextStage extends Stage {
 
     private List<String> recentMessagesForSender(String normalizedSenderName, int maxContextMessages) {
         int boundedMaxContextMessages = Math.max(1, maxContextMessages);
-        List<String> messages = new ArrayList<>(boundedMaxContextMessages);
+        List<String> messages = new ArrayList<>();
         for (RecentChatCache.CachedChatMessage entry : recentChatCache.entriesForSender(normalizedSenderName, boundedMaxContextMessages)) {
             messages.add(entry.cleanText().toLowerCase(Locale.ROOT));
             if (messages.size() >= boundedMaxContextMessages) {

@@ -81,8 +81,9 @@ public final class LevenshteinStage extends Stage {
             }
 
             PhraseMatch current = bestMatchesByCategory.get(entry.category());
-            if (current == null || similarity > current.similarity()) {
-                bestMatchesByCategory.put(entry.category(), new PhraseMatch(entry, similarity));
+            PhraseMatch match = new PhraseMatch(entry, similarity);
+            if (current == null || match.isStrongerThan(current)) {
+                bestMatchesByCategory.put(entry.category(), match);
             }
         }
 
@@ -246,6 +247,11 @@ public final class LevenshteinStage extends Stage {
     }
 
     private record PhraseMatch(SimilarityRule entry, double similarity) {
+        private boolean isStrongerThan(PhraseMatch other) {
+            return entry.score() == other.entry().score()
+                ? similarity > other.similarity()
+                : entry.score() > other.entry().score();
+        }
     }
 
     private static final class LevenshteinScratch {

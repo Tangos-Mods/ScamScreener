@@ -13,7 +13,7 @@ class ModProfilerCoreTest {
 
         core.startTick(1_000_000L);
         core.recordPhase("pipeline.total", "Pipeline", 2_000_000L, 3_000_000L);
-        core.recordEventSummary("Alice -> REVIEW (10)", 3_000_000L);
+        core.recordEventSummary("Alice -> REVIEW (10)");
         core.endTick(4_000_000L);
 
         core.startTick(5_000_000L);
@@ -110,7 +110,7 @@ class ModProfilerCoreTest {
 
         core.startTick(1_000_000L);
         core.recordPhase("pipeline.total", "Pipeline", 2_000_000L, 3_000_000L);
-        core.recordEventSummary("Alice -> REVIEW (10)", 3_000_000L);
+        core.recordEventSummary("Alice -> REVIEW (10)");
         core.endTick(5_000_000L);
 
         assertTrue(core.snapshot(5_000_000L, 8).hasData());
@@ -149,5 +149,36 @@ class ModProfilerCoreTest {
         assertEquals(0, alphaPhase.samples());
         assertEquals(1_000_000L, alphaPhase.lifetimeAverageNanos());
         assertEquals(1, alphaPhase.lifetimeSamples());
+    }
+
+    @Test
+    void nestedPhasesCountOnlyOnceInTheTickTotal() {
+        ModProfilerCore core = new ModProfilerCore(8);
+
+        core.startTick(1_000_000L);
+        core.recordPhase("pipeline.total", "Pipeline", 3_000_000L, 5_000_000L);
+        core.recordPhase("decision.dispatch", "Decision Dispatch", 1_000_000L, 6_000_000L);
+        assertEquals(4_000_000L, core.snapshot(6_000_000L, 8).lastTickNanos());
+
+        core.recordPhase("chat.game.total", "Game Message", 5_000_000L, 6_500_000L);
+        core.recordPhase("mute.filter", "Mute Filter", 500_000L, 7_500_000L);
+        core.endTick(8_000_000L);
+
+        ModProfilerCore.Snapshot snapshot = core.snapshot(8_000_000L, 8);
+        assertEquals(5_500_000L, snapshot.lastTickNanos());
+        assertEquals(7_000_000L, snapshot.lastTickDurationNanos());
+    }
+
+    @Test
+    void workBetweenTwoTicksDoesNotCountTheIdleTime() {
+        ModProfilerCore core = new ModProfilerCore(8);
+
+        core.startTick(1_000_000L);
+        core.endTick(2_000_000L);
+        core.recordPhase("pipeline.total", "Pipeline", 200_000L, 5_000_000L);
+        core.startTick(50_000_000L);
+        core.endTick(51_000_000L);
+
+        assertEquals(200_000L, core.snapshot(51_000_000L, 8).lastTickDurationNanos());
     }
 }

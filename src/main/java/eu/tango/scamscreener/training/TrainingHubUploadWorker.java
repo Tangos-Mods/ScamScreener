@@ -7,12 +7,14 @@ import eu.tango.scamscreener.message.MessageDispatcher;
 import eu.tango.scamscreener.review.ReviewEntry;
 import net.minecraft.network.chat.Component;
 
+import java.net.ConnectException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -196,6 +198,11 @@ public final class TrainingHubUploadWorker {
     }
 
     private static String rootCauseMessage(Throwable throwable) {
+        // Both come without a message.
+        if (throwable instanceof ConnectException || throwable instanceof TimeoutException) {
+            return "Training Hub is not reachable.";
+        }
+
         String message = throwable == null ? null : throwable.getMessage();
         return message == null || message.isBlank() ? "unknown error" : message;
     }

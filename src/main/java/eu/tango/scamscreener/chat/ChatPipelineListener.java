@@ -9,6 +9,7 @@ import eu.tango.scamscreener.pipeline.data.ChatSourceType;
 import eu.tango.scamscreener.pipeline.data.PipelineDecision;
 import eu.tango.scamscreener.profiler.ScamScreenerProfiler;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -147,6 +148,11 @@ public final class ChatPipelineListener {
             ScamScreenerRuntime.getInstance().recentChatCache().record(safeEvent);
         }
         lastChatEvent = safeEvent;
+        if (isOwnMessage(safeEvent)) {
+            lastPipelineDecision = null;
+            return;
+        }
+
         PipelineDecision pipelineDecision = ScamScreenerRuntime.getInstance().pipelineEngine().evaluate(safeEvent);
         if (pipelineDecision == null) {
             lastPipelineDecision = null;
@@ -203,9 +209,6 @@ public final class ChatPipelineListener {
                 inboundEvent.getTimestampMs(),
                 inboundEvent.hasSender() ? ChatSourceType.SYSTEM_PLAYER : ChatSourceType.SYSTEM
             );
-        }
-        if (analysis.type() == ChatLineClassifier.ChatLineType.IGNORED) {
-            return null;
         }
         if (inboundEvent.hasSender()) {
             return new ChatEvent(
@@ -266,6 +269,10 @@ public final class ChatPipelineListener {
 
     static boolean shouldProcessChatEvent(ChatEvent chatEvent, boolean scamScreenerEnabled) {
         return scamScreenerEnabled && shouldEnterPipeline(chatEvent);
+    }
+
+    private static boolean isOwnMessage(ChatEvent chatEvent) {
+        return Minecraft.getInstance().getUser().getName().equalsIgnoreCase(chatEvent.getSenderName());
     }
 
     private static boolean consumeLocalEcho(ChatEvent chatEvent) {

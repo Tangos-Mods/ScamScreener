@@ -10,6 +10,7 @@ import lombok.Setter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Persisted review queue payload stored in {@code review.json}.
@@ -19,6 +20,7 @@ import java.util.List;
 @NoArgsConstructor
 public final class ReviewConfig implements VersionedConfig {
     private int version;
+    private long lastEntryId;
     private List<ReviewConfigEntry> entries = new ArrayList<>();
 
     @Override
@@ -97,7 +99,7 @@ public final class ReviewConfig implements VersionedConfig {
         private List<String> reasonIds = new ArrayList<>();
 
         public List<String> reasonIds() {
-            return reasonIds == null ? new ArrayList<>() : reasonIds;
+            return reasonIds == null ? new ArrayList<>() : reasonIds.stream().filter(Objects::nonNull).toList();
         }
     }
 

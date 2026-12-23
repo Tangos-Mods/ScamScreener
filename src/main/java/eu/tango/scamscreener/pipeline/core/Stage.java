@@ -54,7 +54,9 @@ public abstract class Stage {
      */
     public String name() {
         // Use the implementing class name so stages do not need to declare a name manually.
-        return getClass().getSimpleName();
+        String simpleName = getClass().getSimpleName();
+        // Anonymous classes have no simple name.
+        return simpleName.isEmpty() ? getClass().getName() : simpleName;
     }
 
     /**

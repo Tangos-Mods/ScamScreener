@@ -26,10 +26,11 @@ public final class ReviewScreen extends BaseScreen {
     private static final int LIST_ROW_HEIGHT = 28;
     private static final int FILTER_BUTTON_WIDTH = 120;
     private static final int ACTION_COLUMNS = 4;
-    private static final int ACTION_AREA_HEIGHT = (DEFAULT_BUTTON_HEIGHT * 3) + 22;
+    private static final int FOOTER_BUTTON_GAP = 4;
 
     private final List<ReviewEntry> rows = new ArrayList<>();
 
+    private boolean showHelp;
     private ReviewFilter activeFilter = ReviewFilter.ALL;
     private SelectableListWidget<ReviewEntry> listWidget;
     private EditBox searchField;
@@ -56,9 +57,14 @@ public final class ReviewScreen extends BaseScreen {
      */
     @Override
     protected void init() {
-        int contentWidth = Math.min(620, Math.max(360, this.width - 40));
+        // init runs again after a resize or a sub-screen, the search and the selection stay.
+        String search = currentSearch();
+        String selectedRowId = selectedRowId();
+        int contentWidth = Math.min(620, this.width - 40);
         int contentX = centeredX(contentWidth);
-        int controlsY = CONTENT_TOP + 56;
+        // Small windows drop the help lines, so the list keeps a usable height.
+        showHelp = this.height >= 300;
+        int controlsY = CONTENT_TOP + (showHelp ? 60 : 36);
         int searchWidth = Math.max(140, contentWidth - FILTER_BUTTON_WIDTH - DEFAULT_SPLIT_GAP);
 
         filterButton = addRenderableWidget(
@@ -77,10 +83,12 @@ public final class ReviewScreen extends BaseScreen {
             )
         );
         searchField.setMaxLength(64);
+        searchField.setValue(search);
         searchField.setResponder(value -> reloadRows());
 
         int listY = controlsY + ROW_HEIGHT;
-        int listHeight = Math.max(80, footerY() - listY - ACTION_AREA_HEIGHT - 10);
+        int buttonY = footerY() - (2 * ROW_HEIGHT);
+        int listHeight = buttonY - listY - 8;
         listWidget = new SelectableListWidget<>(
             contentX,
             listY,
@@ -91,8 +99,6 @@ public final class ReviewScreen extends BaseScreen {
         );
 
         int buttonWidth = splitWidth(contentWidth, ACTION_COLUMNS, DEFAULT_SPLIT_GAP);
-        int buttonY = listY + listHeight + 10;
-
         markRiskButton = addRenderableWidget(
             Button.builder(Component.literal("Review Case"), button -> openCaseReview())
                 .bounds(contentX, buttonY, buttonWidth, DEFAULT_BUTTON_HEIGHT)
@@ -114,7 +120,7 @@ public final class ReviewScreen extends BaseScreen {
                 .build()
         );
 
-        buttonY += DEFAULT_BUTTON_HEIGHT + 4;
+        buttonY += ROW_HEIGHT;
         int lowerButtonWidth = splitWidth(contentWidth, 2, DEFAULT_SPLIT_GAP);
         removeButton = addRenderableWidget(
             Button.builder(Component.literal("Remove"), button -> removeSelectedEntry())
@@ -127,23 +133,22 @@ public final class ReviewScreen extends BaseScreen {
                 .build()
         );
 
-        int footerButtonWidth = splitWidth(contentWidth, 3, DEFAULT_SPLIT_GAP);
+        int footerButtonWidth = splitWidth(contentWidth, 3, FOOTER_BUTTON_GAP);
         addFooterButton(contentX, footerButtonWidth, Component.literal("Review Settings"), button -> this.minecraft.gui.setScreen(new ReviewSettingsScreen(this)));
         contributeTrainingButton = addFooterButton(
-            columnX(contentX, footerButtonWidth, DEFAULT_SPLIT_GAP, 1),
+            columnX(contentX, footerButtonWidth, FOOTER_BUTTON_GAP, 1),
             footerButtonWidth,
             Component.literal("Contribute Training Data"),
             button -> contributeTrainingData()
         );
         addFooterButton(
-            columnX(contentX, footerButtonWidth, DEFAULT_SPLIT_GAP, 2),
+            columnX(contentX, footerButtonWidth, FOOTER_BUTTON_GAP, 2),
             footerButtonWidth,
             Component.literal("Back"),
             button -> onClose()
         );
         refreshFilterButton();
-        reloadRows();
-        updateActionState();
+        reloadRows(selectedRowId);
     }
 
     /**
@@ -152,13 +157,10 @@ public final class ReviewScreen extends BaseScreen {
      * @param context the current draw context
      * @param mouseX the current mouse x position
      * @param mouseY the current mouse y position
-     * @param deltaTicks partial tick delta
      */
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-
-        int left = centeredX(Math.min(620, Math.max(360, this.width - 40)));
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        int left = centeredX(Math.min(620, this.width - 40));
         drawSectionTitle(context, left, CONTENT_TOP, "Review Summary");
         drawLine(
             context,
@@ -177,8 +179,10 @@ public final class ReviewScreen extends BaseScreen {
                 + " | Filter " + activeFilter.label()
                 + " | Search " + searchSummary()
         );
-        drawLine(context, left, CONTENT_TOP + 36, "Select a case or start a New Case, then use Review Case to annotate context and signals.");
-        drawLine(context, left, CONTENT_TOP + 48, "Training Hub uploads reviewed SAFE/RISK cases anonymously with your local client ID.");
+        if (showHelp) {
+            drawLine(context, left, CONTENT_TOP + 36, "Select a case or start a New Case, then use Review Case to annotate context and signals.");
+            drawLine(context, left, CONTENT_TOP + 48, "Training Hub uploads reviewed SAFE/RISK cases anonymously with your local client ID.");
+        }
 
         if (listWidget != null) {
             listWidget.render(context, this.font, mouseX, mouseY);
@@ -221,13 +225,7 @@ public final class ReviewScreen extends BaseScreen {
     }
 
     private void clearVisible() {
-        List<String> entryIds = new ArrayList<>();
-        for (ReviewEntry row : rows) {
-            entryIds.add(row.getId());
-        }
-        for (String entryId : entryIds) {
-            ScamScreenerRuntime.getInstance().reviewStore().remove(entryId);
-        }
+        ScamScreenerRuntime.getInstance().reviewStore().removeAll(rows.stream().map(ReviewEntry::getId).toList());
         reloadRows(null);
     }
 
@@ -479,14 +477,15 @@ public final class ReviewScreen extends BaseScreen {
             messageCount = 1;
         }
 
-        String stageLabel = entry.getDecidedByStage() == null || entry.getDecidedByStage().isBlank()
-            ? "Manual"
-            : entry.getDecidedByStage().trim();
+        String stageLabel = entry.getDecidedByStage().isBlank() ? "Pipeline" : entry.getDecidedByStage().trim();
+        if (isManual(entry)) {
+            stageLabel = "Manual";
+        }
         return messageCount + " messages | " + signalCount + " signals | " + stageLabel;
     }
 
     private static boolean isManual(ReviewEntry entry) {
-        return entry != null && (entry.getDecidedByStage() == null || entry.getDecidedByStage().isBlank());
+        return entry.getDecidedByStage().isBlank() && entry.getStageResults().isEmpty();
     }
 
     private static String trailingNumericId(String rowId) {

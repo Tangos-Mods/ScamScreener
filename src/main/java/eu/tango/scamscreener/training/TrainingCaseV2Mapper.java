@@ -118,7 +118,7 @@ public final class TrainingCaseV2Mapper {
                     stageResult.getStageId(),
                     decisionId(stageResult.getDecision()),
                     stageResult.getScoreDelta(),
-                    normalizeValue(stageResult.getReason()),
+                    ReviewPersistenceSanitizer.sanitizePersistedText(stageResult.getReason(), ""),
                     stageResult.getReasonIds()
                 ));
             }

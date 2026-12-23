@@ -21,6 +21,18 @@ class VersionedConfigStoreMigrationTest {
     Path tempDir;
 
     @Test
+    void loadOrCreateKeepsACopyOfAnUnreadableFile() throws IOException {
+        Path blacklistFile = tempDir.resolve("blacklist.json");
+        String truncatedJson = "{\"version\": 1, \"entries\": [{\"playerName\": \"KnownScammer\", \"sco";
+        Files.writeString(blacklistFile, truncatedJson, StandardCharsets.UTF_8);
+
+        BlacklistConfig config = new BlacklistConfigStore(blacklistFile).loadOrCreate();
+
+        assertTrue(config.entries().isEmpty());
+        assertEquals(truncatedJson, Files.readString(tempDir.resolve("blacklist.json.broken"), StandardCharsets.UTF_8));
+    }
+
+    @Test
     void loadOrCreateOverwritesOlderRuntimeConfigWithCurrentDefaults() throws IOException {
         Path runtimeFile = tempDir.resolve("runtime.json");
         Files.writeString(runtimeFile, """

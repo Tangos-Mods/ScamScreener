@@ -96,6 +96,7 @@ public final class BehaviorStore {
         }
 
         long timestampMs = StateStoreSupport.timestamp(chatEvent);
+        messagesBySender.values().removeIf(records -> isExpired(records.peekLast(), timestampMs));
         prune(senderKey, timestampMs);
 
         Deque<MessageRecord> records = messagesBySender.computeIfAbsent(senderKey, ignored -> new ArrayDeque<>());
@@ -147,7 +148,7 @@ public final class BehaviorStore {
             return;
         }
 
-        while (!records.isEmpty() && nowMs - records.peekFirst().timestampMs() > windowMs) {
+        while (!records.isEmpty() && isExpired(records.peekFirst(), nowMs)) {
             records.removeFirst();
         }
 
@@ -159,6 +160,11 @@ public final class BehaviorStore {
         while (records.size() > maxHistory) {
             records.removeFirst();
         }
+    }
+
+    private boolean isExpired(MessageRecord record, long nowMs) {
+        // The absolute age also drops records from the future after the system clock was set back.
+        return Math.abs(nowMs - record.timestampMs()) > windowMs;
     }
 
     private void trimHistory(String senderKey) {

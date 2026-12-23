@@ -19,9 +19,9 @@ ScamScreener is a client-side Fabric mod that analyzes incoming chat, highlights
 
 ## Supported Versions And Requirements
 
-- Minecraft: `26.1.x` (`26.1`, `26.1.1`, `26.1.2`), `26.2.x` (`26.2`) and `26.3.x` (`26.3`)
+- Minecraft: `26.1.x` (`26.1`, `26.1.1`, `26.1.2`), `26.2.x` (`26.2`), `26.3.x` (`26.3`) and `26.4.x` (`26.4`, `26.4.1`)
 - Java: `25`
-- Mod loader: Fabric Loader `>= 0.19.3`
+- Mod loader: Fabric Loader `>= 0.19.3` (`>= 0.20.0` on `26.4.x`, required by Fabric API)
 - Dependency: Fabric API for the installed Minecraft version
 - Optional dependency: Tango Web API for `/ss profiler open`
 - Environment: client-only
@@ -74,12 +74,15 @@ Main command groups:
 - `whitelist add/remove/clear`
 - `blacklist add/remove/clear`
 - `review`, `review player`, `review manage`, `review info`, `review export`
+- `training upload`, `training reminder on/off`
 - `alertlevel`
 - `autoleave on/off`
 - `mute`, `mute <regex>`, `unmute`, `unmute <regex>`
 - `profiler`, `profiler on/off/open`
 - `debug`
 - `version`, `help`
+
+Add players to the lists by name. Hypixel chat lines contain no UUIDs, so an entry that only has a UUID never matches there.
 
 ## Profiler And Performance Workflow
 
@@ -132,11 +135,11 @@ Export:
 - Runs in the background and reports completion back in chat
 - Format docs: [training_case_v2](docs/training_case_v2.md)
 
-Important status:
+Training Hub:
 
-- Training Hub is currently not live.
-- `Contribute Training Data` buttons are intentionally disabled in GUI for now.
-- Local export is still available and stable.
+- `Contribute Training Data` opens the in-game Training Hub screen. `Upload` sends the reviewed `SAFE`/`RISK` cases anonymously with your local client ID.
+- `/scamscreener training upload` does the same from chat.
+- Nothing is uploaded unless you start it. The local export works without the Training Hub.
 
 ## Configuration Files
 
@@ -148,6 +151,8 @@ ScamScreener stores its data in `config/scamscreener/`:
 - `whitelist.json` (trusted players)
 - `blacklist.json` (blocked players)
 - `training-cases-v2.jsonl` (manual export artifact)
+
+If one of the `.json` files cannot be read, it is kept as `<name>.json.broken` before defaults are written.
 
 ## Privacy And Data Handling
 
@@ -162,8 +167,8 @@ On first start of v2, ScamScreener performs a one-time migration:
 
 - Migrates legacy whitelist/blacklist files into v2 config files when the matching v2 file does not already exist
 - Writes migration marker `.v1-to-v2-migration.done`
-- Cleans up legacy v1 config folder artifacts after migration
-- Recreates missing or outdated versioned v2 config files from current defaults
+- Cleans up legacy v1 config folder artifacts after migration, except files it could not read
+- Recreates missing or outdated versioned v2 config files from current defaults; custom values in `rules.json` are kept from schema version `3` on
 
 ## API For Other Mods
 
@@ -229,8 +234,8 @@ The Gradle daemon itself runs on Java 25 (`gradle/gradle-daemon-jvm.properties`)
 requires it. Gradle provisions that JDK on first use.
 
 1. Run checks:
-   - `.\gradlew.bat :26.1.2:test :26.2:test :26.3:test`
-   - `.\gradlew.bat :26.1.2:build :26.2:build :26.3:build`
+   - `.\gradlew.bat :26.1.2:test :26.2:test :26.3:test :26.4.1:test`
+   - `.\gradlew.bat :26.1.2:build :26.2:build :26.3:build :26.4.1:build`
 2. Build artifacts:
    - `.\gradlew.bat buildAndCollect`
 3. Prepare upload changelog:

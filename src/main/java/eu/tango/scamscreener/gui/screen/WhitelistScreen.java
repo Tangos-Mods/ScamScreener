@@ -3,6 +3,7 @@ package eu.tango.scamscreener.gui.screen;
 import eu.tango.scamscreener.ScamScreenerRuntime;
 import eu.tango.scamscreener.api.WhitelistAccess;
 import eu.tango.scamscreener.gui.base.BaseScreen;
+import eu.tango.scamscreener.lists.PlayerUuidLookup;
 import eu.tango.scamscreener.lists.WhitelistEntry;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +19,7 @@ import net.minecraft.network.chat.Component;
  * Whitelist management screen.
  */
 public final class WhitelistScreen extends BaseScreen {
-    private static final int ENTRIES_PER_PAGE = 8;
+    private static final int MAX_ENTRIES_PER_PAGE = 8;
 
     private final WhitelistAccess whitelist;
     private final List<Button> entryButtons = new ArrayList<>();
@@ -28,6 +29,7 @@ public final class WhitelistScreen extends BaseScreen {
     private Button nextPageButton;
     private Button removeButton;
     private EditBox addInput;
+    private int entriesPerPage;
     private int page;
     private int totalPages = 1;
     private UUID selectedUuid;
@@ -55,14 +57,17 @@ public final class WhitelistScreen extends BaseScreen {
 
     @Override
     protected void init() {
+        String typedName = addInput == null ? "" : addInput.getValue();
         entryButtons.clear();
         pageEntries.clear();
 
         int buttonWidth = Math.min(420, Math.max(220, this.width - 30));
         int x = centeredX(buttonWidth);
         int y = 34;
+        // Leave room for the three rows below the list, the selection text and the footer.
+        entriesPerPage = Math.clamp((this.height - 150) / ROW_HEIGHT, 1, MAX_ENTRIES_PER_PAGE);
 
-        for (int index = 0; index < ENTRIES_PER_PAGE; index++) {
+        for (int index = 0; index < entriesPerPage; index++) {
             final int indexOnPage = index;
             Button rowButton = addRenderableWidget(
                 Button.builder(Component.literal("-"), button -> selectEntry(indexOnPage))
@@ -101,6 +106,7 @@ public final class WhitelistScreen extends BaseScreen {
             )
         );
         addInput.setMaxLength(36);
+        addInput.setValue(typedName);
         addRenderableWidget(
             Button.builder(Component.literal("Add"), button -> addEntryFromInput())
                 .bounds(x + addInputWidth + DEFAULT_SPLIT_GAP, y, addButtonWidth, DEFAULT_BUTTON_HEIGHT)
@@ -119,9 +125,7 @@ public final class WhitelistScreen extends BaseScreen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         context.centeredText(
             this.font,
             Component.literal("Page " + (totalPages == 0 ? 0 : page + 1) + "/" + Math.max(1, totalPages)),
@@ -159,7 +163,7 @@ public final class WhitelistScreen extends BaseScreen {
             .toLowerCase(Locale.ROOT)
             .compareTo(displayName(right.playerUuid(), right.playerName()).toLowerCase(Locale.ROOT)));
 
-        totalPages = Math.max(1, (int) Math.ceil(allEntries.size() / (double) ENTRIES_PER_PAGE));
+        totalPages = Math.max(1, (int) Math.ceil(allEntries.size() / (double) entriesPerPage));
         page = Math.max(0, Math.min(page, totalPages - 1));
 
         if (!hasSelection(allEntries)) {
@@ -168,8 +172,8 @@ public final class WhitelistScreen extends BaseScreen {
         }
 
         pageEntries.clear();
-        int start = page * ENTRIES_PER_PAGE;
-        for (int index = 0; index < ENTRIES_PER_PAGE; index++) {
+        int start = page * entriesPerPage;
+        for (int index = 0; index < entriesPerPage; index++) {
             int absoluteIndex = start + index;
             Button button = entryButtons.get(index);
             if (absoluteIndex >= allEntries.size()) {
@@ -185,7 +189,7 @@ public final class WhitelistScreen extends BaseScreen {
         }
 
         if ((selectedUuid == null && selectedName.isBlank()) && !allEntries.isEmpty()) {
-            WhitelistEntry firstEntry = allEntries.get(0);
+            WhitelistEntry firstEntry = allEntries.get(start);
             selectedUuid = firstEntry.playerUuid();
             selectedName = safeName(firstEntry.playerName());
             refreshList();
@@ -208,7 +212,7 @@ public final class WhitelistScreen extends BaseScreen {
         }
 
         String trimmedValue = rawValue.trim();
-        UUID playerUuid = tryParseUuid(trimmedValue);
+        UUID playerUuid = PlayerUuidLookup.parseUuid(trimmedValue);
         String playerName = playerUuid == null ? trimmedValue : "";
         if (!whitelist.add(playerUuid, playerName)) {
             return;
@@ -268,14 +272,6 @@ public final class WhitelistScreen extends BaseScreen {
             + displayName(entry.playerUuid(), entry.playerName())
             + " | "
             + (entry.playerUuid() == null ? "-" : entry.playerUuid());
-    }
-
-    private static UUID tryParseUuid(String value) {
-        try {
-            return UUID.fromString(value);
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
     }
 
     private static String displayName(UUID playerUuid, String playerName) {

@@ -9,6 +9,7 @@ import eu.tango.scamscreener.review.ReviewVerdict;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.net.ConnectException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -140,6 +141,31 @@ class TrainingHubUploadWorkerTest {
 
         assertEquals(0, uploadCalls.get());
         assertTrue(replies.stream().anyMatch(message -> message.contains("Training upload aborted: No reviewed SAFE/RISK cases are available for upload.")));
+    }
+
+    @Test
+    void namesAnUnreachableHub() throws Exception {
+        List<String> replies = new CopyOnWriteArrayList<>();
+        RuntimeConfig config = new RuntimeConfig();
+        config.setTrainingUploadRetryCount(0);
+        TrainingHubUploadWorker worker = new TrainingHubUploadWorker(
+            new TrainingCaseExportService("client-offline"),
+            () -> List.of(reviewedEntry("review-5", ReviewVerdict.RISK, 5_000L)),
+            () -> config,
+            daemonExecutor("ScamScreener-TrainingUpload-Test-Offline"),
+            (service, reviewEntries) -> service.exportReviewedCases(reviewEntries, tempDir.resolve("training-cases-v2-offline.jsonl")),
+            (trainingClientId, trainingCasesFile) -> CompletableFuture.failedFuture(new ConnectException()),
+            text -> replies.add(text.getString())
+        );
+
+        try {
+            assertTrue(worker.startUpload());
+            waitUntilIdle(worker);
+        } finally {
+            worker.shutdown();
+        }
+
+        assertTrue(replies.stream().anyMatch(message -> message.contains("Training upload aborted: Training Hub is not reachable.")), replies.toString());
     }
 
     private TrainingHubUploadWorker createWorker(

@@ -18,7 +18,7 @@ class ProfilerExportPayloadTest {
         ModProfilerCore core = new ModProfilerCore(8);
         core.startTick(1_000_000L);
         core.recordPhase("pipeline.total", "Pipeline", 2_000_000L, 3_000_000L);
-        core.recordEventSummary("Alice -> REVIEW (36)", 3_000_000L);
+        core.recordEventSummary("Alice -> REVIEW (36)");
         core.endTick(5_000_000L);
 
         String json = ProfilerExportPayload.exportJson(

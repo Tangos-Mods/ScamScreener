@@ -121,4 +121,20 @@ class BehaviorStageTest {
         assertEquals(1, result.getScoreDelta());
         assertTrue(result.getReason().contains("Behavior combo"));
     }
+
+    @Test
+    void aScoreOfZeroSwitchesTheSignalOff() {
+        UUID senderUuid = UUID.randomUUID();
+        RulesConfig rulesConfig = new RulesConfig();
+        rulesConfig.behaviorStage().setRepeatedMessageScore(0);
+        rulesConfig.behaviorStage().setBurstContactThreshold(1);
+        rulesConfig.behaviorStage().setBurstContactScore(0);
+        BehaviorStage stage = new BehaviorStage(new BehaviorStore(), rulesConfig);
+
+        stage.apply(new ChatEvent("selling hyperion", senderUuid, "Alpha", 1_000L, ChatSourceType.PLAYER));
+        StageResult result = stage.apply(new ChatEvent("selling hyperion", senderUuid, "Alpha", 2_000L, ChatSourceType.PLAYER));
+
+        assertEquals(0, result.getScoreDelta());
+        assertFalse(result.hasReason());
+    }
 }

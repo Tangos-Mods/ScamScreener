@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -109,9 +110,9 @@ class TrainingHubClientTest {
     }
 
     @Test
-    void includesRetryAfterForRateLimitedUploadResponse() {
-        IllegalStateException exception = assertThrows(
-            IllegalStateException.class,
+    void rateLimitedUploadIsRejectedWithRetryAfter() {
+        TrainingHubClient.UploadRejectedException exception = assertThrows(
+            TrainingHubClient.UploadRejectedException.class,
             () -> TrainingHubClient.parseUploadResponse(
                 429,
                 """
@@ -172,7 +173,7 @@ class TrainingHubClientTest {
         try {
             HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
             Assumptions.assumeTrue(response.statusCode() > 0, "local test website on 128.0.0.1 is not reachable");
-        } catch (ConnectException exception) {
+        } catch (ConnectException | HttpTimeoutException exception) {
             Assumptions.assumeTrue(false, "local test website on 128.0.0.1 is not reachable");
         } catch (Exception exception) {
             Throwable rootCause = rootCause(exception);

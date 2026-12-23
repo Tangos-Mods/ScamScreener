@@ -4,6 +4,7 @@ import eu.tango.scamscreener.ScamScreenerRuntime;
 import eu.tango.scamscreener.config.data.AlertRiskLevel;
 import eu.tango.scamscreener.api.event.PipelineDecisionEvent;
 import eu.tango.scamscreener.config.data.RuntimeConfig;
+import eu.tango.scamscreener.lists.BlacklistEntry;
 import eu.tango.scamscreener.pipeline.data.ChatEvent;
 import eu.tango.scamscreener.pipeline.data.PipelineDecision;
 import eu.tango.scamscreener.profiler.ScamScreenerProfiler;
@@ -40,7 +41,7 @@ public final class DecisionMessageHandler {
             RuntimeConfig runtimeConfig = ScamScreenerRuntime.getInstance().config();
             switch (decision.getOutcome()) {
                 case REVIEW, BLOCK -> handleRiskDecision(chatEvent, decision, runtimeConfig);
-                case BLACKLISTED -> handleBlacklistDecision(chatEvent, decision, runtimeConfig);
+                case BLACKLISTED -> handleBlacklistDecision(chatEvent, runtimeConfig);
                 default -> {
                 }
             }
@@ -66,10 +67,13 @@ public final class DecisionMessageHandler {
         }
     }
 
-    private static void handleBlacklistDecision(ChatEvent chatEvent, PipelineDecision decision, RuntimeConfig runtimeConfig) {
+    private static void handleBlacklistDecision(ChatEvent chatEvent, RuntimeConfig runtimeConfig) {
         RuntimeConfig.OutputSettings output = runtimeConfig.output();
         if (output.isShowBlacklistWarningMessage()) {
-            MessageDispatcher.reply(DecisionMessages.blacklistWarning(chatEvent, decision));
+            BlacklistEntry entry = chatEvent == null
+                ? null
+                : ScamScreenerRuntime.getInstance().blacklist().find(chatEvent.getSenderUuid(), chatEvent.getSenderName()).orElse(null);
+            MessageDispatcher.reply(DecisionMessages.blacklistWarning(chatEvent, entry));
         }
         if (output.isPingOnBlacklistWarning()) {
             NotificationService.playWarningTone();

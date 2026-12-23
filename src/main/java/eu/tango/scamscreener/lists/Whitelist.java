@@ -55,12 +55,16 @@ public final class Whitelist implements WhitelistAccess {
         Optional<WhitelistEntry> existing = find(playerUuid, playerName);
         existing.ifPresent(this::removeEntry);
 
-        WhitelistEntry entry = new WhitelistEntry(playerUuid, playerName);
+        // Keep the identifier that was not given, for example the name when updating by UUID.
+        WhitelistEntry entry = new WhitelistEntry(
+            playerUuid == null ? existing.map(WhitelistEntry::playerUuid).orElse(null) : playerUuid,
+            normalizedName.isEmpty() ? existing.map(WhitelistEntry::playerName).orElse("") : playerName
+        );
         if (entry.playerUuid() != null) {
             entriesByUuid.put(entry.playerUuid(), entry);
         }
         if (entry.hasPlayerName()) {
-            entriesByName.put(normalizedName, entry);
+            entriesByName.put(normalizeName(entry.playerName()), entry);
         }
 
         saveHook.run();
@@ -252,12 +256,12 @@ public final class Whitelist implements WhitelistAccess {
         }
 
         if (entry.playerUuid() != null) {
-            entriesByUuid.remove(entry.playerUuid());
+            entriesByUuid.remove(entry.playerUuid(), entry);
         }
 
         String normalizedName = normalizeName(entry.playerName());
         if (!normalizedName.isEmpty()) {
-            entriesByName.remove(normalizedName);
+            entriesByName.remove(normalizedName, entry);
         }
     }
 

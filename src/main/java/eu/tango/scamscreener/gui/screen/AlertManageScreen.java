@@ -7,15 +7,19 @@ import eu.tango.scamscreener.lists.BlacklistSource;
 import eu.tango.scamscreener.message.AlertContextRegistry;
 import eu.tango.scamscreener.message.ClientMessages;
 import eu.tango.scamscreener.message.MessageDispatcher;
+import eu.tango.scamscreener.pipeline.data.ChatSourceType;
 import eu.tango.scamscreener.review.ReviewCaseMessage;
 import eu.tango.scamscreener.review.ReviewCaseRole;
 import eu.tango.scamscreener.review.ReviewEntry;
 import eu.tango.scamscreener.review.ReviewSignalTag;
+import eu.tango.scamscreener.review.ReviewStore;
 import eu.tango.scamscreener.review.ReviewVerdict;
 import eu.tango.scamscreener.training.TrainingCaseMappings;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -27,12 +31,13 @@ public final class AlertManageScreen extends BaseScreen {
     private static final int LIST_TOP = 48;
     private static final int LIST_ROW_HEIGHT = 20;
     private static final int CHECKBOX_HEIGHT = 20;
-    private static final int CHECKBOX_GAP = 4;
-    private static final int EDITOR_HEIGHT = 172;
-    private static final int ADVANCED_VISIBLE_ROWS = 3;
+    private static final int MIN_LIST_ROWS = 3;
+    private static final int EDITOR_BUTTON_GAP = 4;
 
     private final AlertContextRegistry.AlertContext context;
     private final List<ReviewCaseMessage> caseMessages = new ArrayList<>();
+    // Only known for the trigger and for messages added on this screen.
+    private final Map<ReviewCaseMessage, Long> capturedTimes = new HashMap<>();
     private final List<TrainingCaseMappings.MappingOption> advancedRuleOptions = new ArrayList<>();
     private final List<SignalCheckbox> signalCheckboxes = new ArrayList<>();
 
@@ -43,18 +48,21 @@ public final class AlertManageScreen extends BaseScreen {
     private int maxVisibleRows;
     private int listScrollOffset;
     private int selectedMessageIndex;
+    private long triggerCapturedAtMs;
+    private String hint = "";
 
     private int advancedX;
     private int advancedY;
     private int advancedWidth;
-    private int advancedHeight;
+    private int advancedVisibleRows;
     private int advancedScrollOffset;
+    private boolean advancedReplacesTags;
     private boolean showAdvanced;
 
     private int blacklistX;
-    private int blacklistY;
-    private int blockY;
-    private int checkboxWidth;
+    private int blockX;
+    private int playerCheckboxY;
+    private int playerCheckboxWidth;
     private boolean blacklistChecked;
     private boolean blockChecked;
 
@@ -70,48 +78,59 @@ public final class AlertManageScreen extends BaseScreen {
         caseMessages.addAll(copyCaseMessages(context));
         advancedRuleOptions.addAll(TrainingCaseMappings.optionsForStageResults(context == null ? List.of() : context.stageResults()));
         selectedMessageIndex = findInitialSelection(caseMessages);
+        triggerCapturedAtMs = context == null ? 0L : context.capturedAtMs();
+        caseMessages.stream().filter(ReviewCaseMessage::isTriggerMessage).forEach(trigger -> capturedTimes.put(trigger, triggerCapturedAtMs));
     }
 
     @Override
     protected void init() {
         int contentWidth = Math.min(640, Math.max(320, this.width - 30));
         int contentX = centeredX(contentWidth);
-        int actionY = this.height - FOOTER_MARGIN - 24;
-        int bottomCheckboxHeight = hasPlayerTarget() ? (CHECKBOX_HEIGHT * 2) + CHECKBOX_GAP : 0;
-        int checkboxY = actionY - bottomCheckboxHeight;
-        int editorTop = checkboxY - 8 - EDITOR_HEIGHT;
+        int actionY = footerY();
+        playerCheckboxY = actionY - ROW_HEIGHT;
+
+        // Everything below the message list has a fixed height, the list gets the rest.
+        int signalTagsY = (hasPlayerTarget() ? playerCheckboxY : actionY) - (2 * ROW_HEIGHT);
+        int editorHeight = ROW_HEIGHT + 14;
+        advancedX = contentX;
+        advancedY = signalTagsY;
+        advancedWidth = contentWidth;
+        advancedVisibleRows = 2;
+        int advancedAreaHeight = (3 * CHECKBOX_HEIGHT) + 8;
+        advancedReplacesTags = signalTagsY - advancedAreaHeight - editorHeight - LIST_TOP < MIN_LIST_ROWS * LIST_ROW_HEIGHT;
+        if (!advancedReplacesTags) {
+            advancedY = signalTagsY + (2 * ROW_HEIGHT) - advancedAreaHeight;
+            advancedVisibleRows = 3;
+            signalTagsY -= advancedAreaHeight;
+        }
+        buildSignalCheckboxes(contentX, signalTagsY, contentWidth);
+        int editorTop = signalTagsY - editorHeight;
 
         listX = contentX;
         listY = LIST_TOP;
         listWidth = contentWidth;
-        listHeight = Math.max(80, editorTop - listY - 8);
-        maxVisibleRows = Math.max(1, listHeight / LIST_ROW_HEIGHT);
+        maxVisibleRows = Math.max(1, (editorTop - listY - 4) / LIST_ROW_HEIGHT);
+        listHeight = maxVisibleRows * LIST_ROW_HEIGHT;
+        if (selectedMessageIndex >= 0) {
+            // Keeps the selected message in view, also after a resize and after messages were added.
+            listScrollOffset = clamp(listScrollOffset, selectedMessageIndex - maxVisibleRows + 1, selectedMessageIndex);
+        }
 
-        int quarter = splitWidth(contentWidth, 4, DEFAULT_SPLIT_GAP);
+        int editorButtonWidth = splitWidth(contentWidth, 5, EDITOR_BUTTON_GAP);
         excludeButton = addRenderableWidget(Button.builder(Component.literal("Exclude"), button -> setRole(ReviewCaseRole.EXCLUDED))
-            .bounds(contentX, editorTop, quarter, DEFAULT_BUTTON_HEIGHT).build());
+            .bounds(contentX, editorTop, editorButtonWidth, DEFAULT_BUTTON_HEIGHT).build());
         contextButton = addRenderableWidget(Button.builder(Component.literal("Context"), button -> setRole(ReviewCaseRole.CONTEXT))
-            .bounds(columnX(contentX, quarter, DEFAULT_SPLIT_GAP, 1), editorTop, quarter, DEFAULT_BUTTON_HEIGHT).build());
+            .bounds(columnX(contentX, editorButtonWidth, EDITOR_BUTTON_GAP, 1), editorTop, editorButtonWidth, DEFAULT_BUTTON_HEIGHT).build());
         signalButton = addRenderableWidget(Button.builder(Component.literal("Signal"), button -> setRole(ReviewCaseRole.SIGNAL))
-            .bounds(columnX(contentX, quarter, DEFAULT_SPLIT_GAP, 2), editorTop, quarter, DEFAULT_BUTTON_HEIGHT).build());
+            .bounds(columnX(contentX, editorButtonWidth, EDITOR_BUTTON_GAP, 2), editorTop, editorButtonWidth, DEFAULT_BUTTON_HEIGHT).build());
         advancedButton = addRenderableWidget(Button.builder(Component.empty(), button -> toggleAdvanced())
-            .bounds(columnX(contentX, quarter, DEFAULT_SPLIT_GAP, 3), editorTop, quarter, DEFAULT_BUTTON_HEIGHT).build());
+            .bounds(columnX(contentX, editorButtonWidth, EDITOR_BUTTON_GAP, 3), editorTop, editorButtonWidth, DEFAULT_BUTTON_HEIGHT).build());
+        addMessageButton = addRenderableWidget(Button.builder(Component.literal("Add Message"), button -> openMessagePicker())
+            .bounds(columnX(contentX, editorButtonWidth, EDITOR_BUTTON_GAP, 4), editorTop, editorButtonWidth, DEFAULT_BUTTON_HEIGHT).build());
 
-        int inputY = editorTop + DEFAULT_BUTTON_HEIGHT + 4;
-        addMessageButton = addRenderableWidget(Button.builder(Component.literal("Add Case Message"), button -> openMessagePicker())
-            .bounds(contentX, inputY, contentWidth, DEFAULT_BUTTON_HEIGHT).build());
-
-        int checkboxSectionY = inputY + DEFAULT_BUTTON_HEIGHT + 12;
-        buildSignalCheckboxes(contentX, checkboxSectionY, contentWidth);
-        advancedX = contentX;
-        advancedY = checkboxSectionY + ((CHECKBOX_HEIGHT + CHECKBOX_GAP) * 2);
-        advancedWidth = contentWidth;
-        advancedHeight = Math.max(20, checkboxY - 8 - advancedY);
-
-        checkboxWidth = contentWidth;
+        playerCheckboxWidth = splitWidth(contentWidth, 2, DEFAULT_SPLIT_GAP);
         blacklistX = contentX;
-        blacklistY = checkboxY;
-        blockY = checkboxY + CHECKBOX_HEIGHT + CHECKBOX_GAP;
+        blockX = columnX(contentX, playerCheckboxWidth, DEFAULT_SPLIT_GAP, 1);
 
         int actionWidth = splitWidth(contentWidth, 4, DEFAULT_SPLIT_GAP);
         addRenderableWidget(Button.builder(Component.literal("Cancel"), button -> onClose())
@@ -126,20 +145,20 @@ public final class AlertManageScreen extends BaseScreen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         context.centeredText(this.font, Component.literal(headerLine()), this.width / 2, TITLE_Y + 12, opaqueColor(0xCCCCCC));
         drawLine(context, listX, TITLE_Y + 24, summaryLine());
         renderList(context, mouseX, mouseY);
         renderEditor(context, mouseX, mouseY);
         if (hasPlayerTarget()) {
-            renderBottomCheckbox(context, mouseX, mouseY, blacklistY, "Add player to ScamScreener blacklist", blacklistChecked, true);
-            renderBottomCheckbox(context, mouseX, mouseY, blockY, "Add player to Hypixel /block list", blockChecked, true);
+            renderCheckbox(context, mouseX, mouseY, blacklistX, playerCheckboxY, playerCheckboxWidth, "Add player to blacklist", blacklistChecked, true);
+            renderCheckbox(context, mouseX, mouseY, blockX, playerCheckboxY, playerCheckboxWidth, "Add player to /block list", blockChecked, true);
         }
     }
 
     @Override
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        hint = "";
         if (event != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT && handleMouseClick(event.x(), event.y())) {
             return true;
         }
@@ -148,12 +167,15 @@ public final class AlertManageScreen extends BaseScreen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (verticalAmount == 0) {
+            return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+        }
         if (inside(mouseX, mouseY, listX, listY, listWidth, listHeight) && caseMessages.size() > maxVisibleRows) {
             listScrollOffset = clamp(listScrollOffset + (verticalAmount > 0 ? -1 : 1), 0, Math.max(0, caseMessages.size() - maxVisibleRows));
             return true;
         }
-        if (showAdvanced && inside(mouseX, mouseY, advancedX, advancedY, advancedWidth, advancedHeight) && advancedRuleOptions.size() > ADVANCED_VISIBLE_ROWS) {
-            advancedScrollOffset = clamp(advancedScrollOffset + (verticalAmount > 0 ? -1 : 1), 0, Math.max(0, advancedRuleOptions.size() - ADVANCED_VISIBLE_ROWS));
+        if (showAdvanced && inside(mouseX, mouseY, advancedX, advancedY, advancedWidth, advancedHeight()) && advancedRuleOptions.size() > advancedVisibleRows) {
+            advancedScrollOffset = clamp(advancedScrollOffset + (verticalAmount > 0 ? -1 : 1), 0, Math.max(0, advancedRuleOptions.size() - advancedVisibleRows));
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
@@ -172,12 +194,12 @@ public final class AlertManageScreen extends BaseScreen {
         ReviewCaseMessage selected = selectedMessage();
         if (selected != null && selected.isSignalMessage()) {
             for (SignalCheckbox checkbox : signalCheckboxes) {
-                if (checkbox.hit(mouseX, mouseY)) {
+                if (signalTagsVisible() && checkbox.hit(mouseX, mouseY)) {
                     selected.toggleSignalTag(checkbox.tagId);
                     return true;
                 }
             }
-            if (showAdvanced && inside(mouseX, mouseY, advancedX, advancedY, advancedWidth, advancedHeight)) {
+            if (showAdvanced && inside(mouseX, mouseY, advancedX, advancedY, advancedWidth, advancedHeight())) {
                 int row = ((int) mouseY - advancedY) / CHECKBOX_HEIGHT;
                 int absolute = advancedScrollOffset + row;
                 if (absolute >= 0 && absolute < advancedRuleOptions.size()) {
@@ -186,11 +208,11 @@ public final class AlertManageScreen extends BaseScreen {
                 }
             }
         }
-        if (hasPlayerTarget() && inside(mouseX, mouseY, blacklistX, blacklistY, checkboxWidth, CHECKBOX_HEIGHT)) {
+        if (hasPlayerTarget() && inside(mouseX, mouseY, blacklistX, playerCheckboxY, playerCheckboxWidth, CHECKBOX_HEIGHT)) {
             blacklistChecked = !blacklistChecked;
             return true;
         }
-        if (hasPlayerTarget() && inside(mouseX, mouseY, blacklistX, blockY, checkboxWidth, CHECKBOX_HEIGHT)) {
+        if (hasPlayerTarget() && inside(mouseX, mouseY, blockX, playerCheckboxY, playerCheckboxWidth, CHECKBOX_HEIGHT)) {
             blockChecked = !blockChecked;
             return true;
         }
@@ -205,7 +227,7 @@ public final class AlertManageScreen extends BaseScreen {
         for (ReviewSignalTag tag : ReviewSignalTag.values()) {
             signalCheckboxes.add(new SignalCheckbox(
                 columnX(x, columnWidth, DEFAULT_SPLIT_GAP, column),
-                y + (row * (CHECKBOX_HEIGHT + CHECKBOX_GAP)),
+                y + (row * ROW_HEIGHT),
                 columnWidth,
                 tag.id(),
                 tag.label()
@@ -255,6 +277,7 @@ public final class AlertManageScreen extends BaseScreen {
         if (role != ReviewCaseRole.SIGNAL) {
             selected.clearSignalAnnotations();
         }
+        hint = "";
     }
 
     private void openMessagePicker() {
@@ -269,27 +292,26 @@ public final class AlertManageScreen extends BaseScreen {
         int included = includedCount();
         int signals = signalCount();
         if (verdict != ReviewVerdict.IGNORED && included == 0) {
-            MessageDispatcher.reply(ClientMessages.caseReviewNeedsCaseSelection());
+            hint = "No case selected. Mark at least one message as Context or Signal.";
             return;
         }
         if (verdict == ReviewVerdict.RISK && signals == 0) {
-            MessageDispatcher.reply(ClientMessages.caseReviewNeedsSignalSelection());
+            hint = "Risk review needs at least one Signal message.";
             return;
         }
-        ReviewEntry entry = ensureReviewEntry();
-        if (entry == null) {
-            MessageDispatcher.reply(ClientMessages.alertContextMissing());
-            return;
+        // Dismissing a new case without any message has nothing to store.
+        if (!caseMessages.isEmpty() || linkedReviewEntry(context).isPresent()) {
+            ReviewEntry entry = ensureReviewEntry();
+            entry.replaceCaseMessages(copyCaseMessages(caseMessages));
+            ScamScreenerRuntime.getInstance().reviewStore().setVerdict(entry.getId(), verdict);
+            MessageDispatcher.reply(ClientMessages.caseReviewSaved(included, signals, verdict));
         }
-        entry.replaceCaseMessages(copyCaseMessages(caseMessages));
-        ScamScreenerRuntime.getInstance().reviewStore().setVerdict(entry.getId(), verdict);
         if (blacklistChecked) {
             applyBlacklist();
         }
         if (blockChecked) {
             sendBlockCommand();
         }
-        MessageDispatcher.reply(ClientMessages.caseReviewSaved(included, signals, verdict));
         onClose();
     }
 
@@ -313,8 +335,8 @@ public final class AlertManageScreen extends BaseScreen {
             context.fill(listX + 1, rowY + 1, listX + listWidth - 1, rowY + LIST_ROW_HEIGHT - 1, fill);
 
             ReviewCaseMessage message = caseMessages.get(absolute);
-            String line = message.getCaseRole().marker() + (message.isTriggerMessage() ? " [TRIGGER] " : " ") + compact(message.getCleanText(), 180);
-            context.text(this.font, Component.literal(line), listX + 8, rowY + 6, opaqueColor(message.getCaseRole().color()));
+            String line = message.getCaseRole().marker() + (message.isTriggerMessage() ? " [TRIGGER] " : " ") + message.getCleanText();
+            context.text(this.font, Component.literal(fit(line, listWidth - 16)), listX + 8, rowY + 6, opaqueColor(message.getCaseRole().color()));
         }
         if (caseMessages.size() > maxVisibleRows) {
             renderScrollBar(context, listX + listWidth - 4, listY + 2, listHeight - 4, listScrollOffset, caseMessages.size(), maxVisibleRows);
@@ -323,24 +345,31 @@ public final class AlertManageScreen extends BaseScreen {
 
     private void renderEditor(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         ReviewCaseMessage selected = selectedMessage();
-        int helperY = signalCheckboxes.isEmpty() ? advancedY - 12 : signalCheckboxes.get(0).y - 12;
+        int helperY = signalCheckboxes.get(0).y - 12;
         String helperText;
-        if (caseMessages.isEmpty()) {
-            helperText = "Add case messages, then mark which ones are context and which ones are signals.";
+        if (!hint.isEmpty()) {
+            helperText = hint;
+        } else if (caseMessages.isEmpty()) {
+            helperText = "Add case messages, then mark which are context and which are signals.";
         } else if (selected == null) {
             helperText = "Select a message, then define whether it belongs to the case and which signals it carries.";
         } else {
-            helperText = "Selected: " + compact(selected.getCleanText(), 96);
+            helperText = "Selected: " + selected.getCleanText();
         }
-        drawLine(context, listX, helperY, helperText);
+        drawLine(context, listX, helperY, fit(helperText, listWidth));
 
-        for (SignalCheckbox checkbox : signalCheckboxes) {
-            renderCheckbox(context, mouseX, mouseY, checkbox.x, checkbox.y, checkbox.width, checkbox.label,
-                selected != null && selected.hasSignalTag(checkbox.tagId), selected != null && selected.isSignalMessage());
+        if (signalTagsVisible()) {
+            for (SignalCheckbox checkbox : signalCheckboxes) {
+                renderCheckbox(context, mouseX, mouseY, checkbox.x, checkbox.y, checkbox.width, checkbox.label,
+                    selected != null && selected.hasSignalTag(checkbox.tagId), selected != null && selected.isSignalMessage());
+            }
+            if (advancedReplacesTags) {
+                return;
+            }
         }
 
-        context.fill(advancedX, advancedY, advancedX + advancedWidth, advancedY + advancedHeight, 0x20202020);
-        drawBoxBorder(context, advancedX, advancedY, advancedWidth, advancedHeight);
+        context.fill(advancedX, advancedY, advancedX + advancedWidth, advancedY + advancedHeight(), 0x20202020);
+        drawBoxBorder(context, advancedX, advancedY, advancedWidth, advancedHeight());
         if (!showAdvanced) {
             context.text(this.font, Component.literal("Advanced rule mapping is hidden."), advancedX + 6, advancedY + 6, opaqueColor(0xA0A0A0));
             return;
@@ -354,9 +383,9 @@ public final class AlertManageScreen extends BaseScreen {
             return;
         }
 
-        int maxOffset = Math.max(0, advancedRuleOptions.size() - ADVANCED_VISIBLE_ROWS);
+        int maxOffset = Math.max(0, advancedRuleOptions.size() - advancedVisibleRows);
         advancedScrollOffset = clamp(advancedScrollOffset, 0, maxOffset);
-        int visibleRows = Math.min(ADVANCED_VISIBLE_ROWS, advancedRuleOptions.size() - advancedScrollOffset);
+        int visibleRows = Math.min(advancedVisibleRows, advancedRuleOptions.size() - advancedScrollOffset);
         for (int index = 0; index < visibleRows; index++) {
             int absolute = advancedScrollOffset + index;
             int rowY = advancedY + (index * CHECKBOX_HEIGHT);
@@ -368,18 +397,22 @@ public final class AlertManageScreen extends BaseScreen {
                 advancedX + 2,
                 rowY,
                 advancedWidth - 4,
-                compact(option.label(), 88),
+                option.label(),
                 selected.hasAdvancedRuleSelection(option.id()),
                 true
             );
         }
-        if (advancedRuleOptions.size() > ADVANCED_VISIBLE_ROWS) {
-            renderScrollBar(context, advancedX + advancedWidth - 4, advancedY + 2, advancedHeight - 4, advancedScrollOffset, advancedRuleOptions.size(), ADVANCED_VISIBLE_ROWS);
+        if (advancedRuleOptions.size() > advancedVisibleRows) {
+            renderScrollBar(context, advancedX + advancedWidth - 4, advancedY + 2, advancedHeight() - 4, advancedScrollOffset, advancedRuleOptions.size(), advancedVisibleRows);
         }
     }
 
-    private void renderBottomCheckbox(GuiGraphicsExtractor context, int mouseX, int mouseY, int y, String label, boolean checked, boolean enabled) {
-        renderCheckbox(context, mouseX, mouseY, blacklistX, y, checkboxWidth, label, checked, enabled);
+    private int advancedHeight() {
+        return advancedVisibleRows * CHECKBOX_HEIGHT;
+    }
+
+    private boolean signalTagsVisible() {
+        return !showAdvanced || !advancedReplacesTags;
     }
 
     private void renderCheckbox(GuiGraphicsExtractor context, int mouseX, int mouseY, int x, int y, int width, String label, boolean checked, boolean enabled) {
@@ -400,7 +433,7 @@ public final class AlertManageScreen extends BaseScreen {
         }
 
         int color = !enabled ? 0x888888 : (checked ? 0x90EE90 : 0xE0E0E0);
-        context.text(this.font, Component.literal(label), boxX + 20, y + 6, opaqueColor(color));
+        context.text(this.font, Component.literal(fit(label, width - 23)), boxX + 16, y + 6, opaqueColor(color));
     }
 
     private void drawBoxBorder(GuiGraphicsExtractor context, int x, int y, int width, int height) {
@@ -420,7 +453,7 @@ public final class AlertManageScreen extends BaseScreen {
     }
 
     private ReviewEntry ensureReviewEntry() {
-        Optional<ReviewEntry> linked = linkedReviewEntry();
+        Optional<ReviewEntry> linked = linkedReviewEntry(context);
         if (linked.isPresent()) {
             return linked.get();
         }
@@ -432,7 +465,7 @@ public final class AlertManageScreen extends BaseScreen {
                 summaryMessage,
                 0,
                 "",
-                System.currentTimeMillis(),
+                triggerCapturedAtMs,
                 List.of(),
                 List.of(),
                 copyCaseMessages(caseMessages)
@@ -451,10 +484,19 @@ public final class AlertManageScreen extends BaseScreen {
         );
     }
 
-    private Optional<ReviewEntry> linkedReviewEntry() {
-        return context == null || !context.hasLinkedReviewEntry()
-            ? Optional.empty()
-            : ScamScreenerRuntime.getInstance().reviewStore().find(context.linkedReviewEntryId());
+    private static Optional<ReviewEntry> linkedReviewEntry(AlertContextRegistry.AlertContext context) {
+        if (context == null) {
+            return Optional.empty();
+        }
+
+        // An alert that was not captured itself finds the case that was saved from it earlier.
+        ReviewStore reviewStore = ScamScreenerRuntime.getInstance().reviewStore();
+        return reviewStore.find(context.linkedReviewEntryId())
+            .or(() -> reviewStore.entries().stream()
+                .filter(entry -> entry.getCapturedAtMs() == context.capturedAtMs()
+                    && entry.getMessage().equals(context.rawMessage())
+                    && entry.getSenderName().equals(context.senderName()))
+                .findFirst());
     }
 
     private void applyBlacklist() {
@@ -527,44 +569,39 @@ public final class AlertManageScreen extends BaseScreen {
     }
 
     void appendCachedMessages(List<RecentChatCache.CachedChatMessage> cachedMessages) {
-        if (cachedMessages == null || cachedMessages.isEmpty()) {
-            return;
-        }
-
-        List<RecentChatCache.CachedChatMessage> additions = new ArrayList<>();
-        for (RecentChatCache.CachedChatMessage cachedMessage : cachedMessages) {
-            if (cachedMessage != null && !cachedMessage.cleanText().isBlank()) {
-                additions.add(cachedMessage);
-            }
-        }
+        List<RecentChatCache.CachedChatMessage> additions = new ArrayList<>(cachedMessages);
+        additions.removeIf(added -> caseMessages.stream().anyMatch(message -> message.getCleanText().equals(added.cleanText())
+            && capturedTimes.getOrDefault(message, added.capturedAtMs()) == added.capturedAtMs()));
         if (additions.isEmpty()) {
+            hint = "Nothing added, already part of the case.";
             return;
         }
 
         additions.sort(Comparator.comparingLong(RecentChatCache.CachedChatMessage::capturedAtMs));
-        boolean alreadyHasTrigger = hasTriggerMessage();
-        int appended = 0;
-        for (int index = 0; index < additions.size(); index++) {
-            RecentChatCache.CachedChatMessage cachedMessage = additions.get(index);
-            boolean isTriggerMessage = !alreadyHasTrigger && index == additions.size() - 1;
-            caseMessages.add(new ReviewCaseMessage(
-                caseMessages.size(),
-                cachedMessage.speakerRoleId(),
-                cachedMessage.messageSourceTypeId(),
-                cachedMessage.cleanText(),
+        boolean needsTrigger = caseMessages.stream().noneMatch(ReviewCaseMessage::isTriggerMessage);
+        if (needsTrigger) {
+            triggerCapturedAtMs = additions.getLast().capturedAtMs();
+        }
+        for (RecentChatCache.CachedChatMessage added : additions) {
+            // In front of the first later message, so the case keeps the order of the chat.
+            selectedMessageIndex = 0;
+            while (selectedMessageIndex < caseMessages.size()
+                && capturedTimes.getOrDefault(caseMessages.get(selectedMessageIndex), 0L) <= added.capturedAtMs()) {
+                selectedMessageIndex++;
+            }
+            boolean isTriggerMessage = needsTrigger && added == additions.getLast();
+            ReviewCaseMessage message = new ReviewCaseMessage(
+                selectedMessageIndex,
+                added.speakerRoleId(),
+                added.messageSourceTypeId(),
+                added.cleanText(),
                 isTriggerMessage,
                 isTriggerMessage ? ReviewCaseRole.SIGNAL : ReviewCaseRole.CONTEXT,
                 List.of(),
                 List.of()
-            ));
-            appended++;
-        }
-
-        if (appended > 0) {
-            selectedMessageIndex = caseMessages.size() - 1;
-            int maxOffset = Math.max(0, caseMessages.size() - maxVisibleRows);
-            listScrollOffset = maxOffset;
-            refreshButtons();
+            );
+            caseMessages.add(selectedMessageIndex, message);
+            capturedTimes.put(message, added.capturedAtMs());
         }
     }
 
@@ -574,16 +611,6 @@ public final class AlertManageScreen extends BaseScreen {
         }
 
         return context.senderName().trim();
-    }
-
-    private boolean hasTriggerMessage() {
-        for (ReviewCaseMessage message : caseMessages) {
-            if (message != null && message.isTriggerMessage()) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private String firstSignalOrTriggerText() {
@@ -611,18 +638,11 @@ public final class AlertManageScreen extends BaseScreen {
     }
 
     private static boolean inside(double mouseX, double mouseY, int x, int y, int width, int height) {
-        return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height;
+        return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
     }
 
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
-    }
-
-    private static String compact(String value, int maxLength) {
-        if (value == null || value.isBlank()) {
-            return "";
-        }
-        return value.length() <= maxLength ? value : value.substring(0, Math.max(0, maxLength - 3)) + "...";
     }
 
     private static String safePlayer(String playerName) {
@@ -633,14 +653,12 @@ public final class AlertManageScreen extends BaseScreen {
         if (context == null) {
             return List.of();
         }
-        if (context.hasLinkedReviewEntry()) {
-            Optional<ReviewEntry> linkedEntry = ScamScreenerRuntime.getInstance().reviewStore().find(context.linkedReviewEntryId());
-            if (linkedEntry.isPresent() && linkedEntry.get().hasCaseMessages()) {
-                return copyCaseMessages(linkedEntry.get().getCaseMessages());
-            }
+        Optional<ReviewEntry> linkedEntry = linkedReviewEntry(context);
+        if (linkedEntry.isPresent() && linkedEntry.get().hasCaseMessages()) {
+            return copyCaseMessages(linkedEntry.get().getCaseMessages());
         }
         return copyCaseMessages(context.caseMessages().isEmpty()
-            ? ReviewCaseMessage.fromCapturedMessages(context.capturedMessages(), context.rawMessage(), null)
+            ? ReviewCaseMessage.fromCapturedMessages(context.capturedMessages(), context.rawMessage(), ChatSourceType.PLAYER)
             : context.caseMessages());
     }
 
@@ -650,7 +668,7 @@ public final class AlertManageScreen extends BaseScreen {
             for (ReviewCaseMessage message : source) {
                 if (message != null && !message.getCleanText().isBlank()) {
                     copies.add(new ReviewCaseMessage(
-                        message.getMessageIndex(),
+                        copies.size(),
                         message.getSpeakerRole(),
                         message.getMessageSourceType(),
                         message.getCleanText(),

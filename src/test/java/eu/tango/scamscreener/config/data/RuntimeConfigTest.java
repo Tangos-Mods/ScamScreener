@@ -18,4 +18,17 @@ class RuntimeConfigTest {
         assertEquals(0, config.trainingUploadRetryCount());
         assertEquals(1, config.trainingUploadRetryDelaySeconds());
     }
+
+    @Test
+    void autoCaptureIsOffAsSoonAsOneOfItsTwoSettingsIsOff() {
+        RuntimeConfig config = new RuntimeConfig();
+        assertEquals(AutoCaptureAlertLevel.MEDIUM, config.effectiveAutoCaptureLevel());
+
+        config.review().setCaptureEnabled(false);
+        assertEquals(AutoCaptureAlertLevel.OFF, config.effectiveAutoCaptureLevel());
+
+        config.review().setCaptureEnabled(true);
+        config.alerts().setAutoCaptureLevel(AutoCaptureAlertLevel.OFF);
+        assertEquals(AutoCaptureAlertLevel.OFF, config.effectiveAutoCaptureLevel());
+    }
 }

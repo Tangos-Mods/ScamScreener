@@ -144,6 +144,15 @@ public final class RuntimeConfig implements VersionedConfig {
     }
 
     /**
+     * Returns the auto-capture level that is really in effect.
+     *
+     * @return the selected level, or {@code OFF} while capturing is switched off
+     */
+    public AutoCaptureAlertLevel effectiveAutoCaptureLevel() {
+        return review().isCaptureEnabled() ? alerts().autoCaptureLevel() : AutoCaptureAlertLevel.OFF;
+    }
+
+    /**
      * Returns the normalized debug settings.
      *
      * @return non-null debug settings

@@ -5,6 +5,7 @@ import eu.tango.scamscreener.pipeline.data.PipelineDecision;
 import eu.tango.scamscreener.pipeline.data.StageResult;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -218,6 +219,17 @@ public final class ReviewStore {
     }
 
     /**
+     * Removes several review entries and saves once.
+     *
+     * @param entryIds the ids of the entries to remove
+     */
+    public synchronized void removeAll(Collection<String> entryIds) {
+        if (entries.removeIf(entry -> entryIds.contains(entry.getId()))) {
+            saveHook.run();
+        }
+    }
+
+    /**
      * Clears all stored review entries.
      */
     public synchronized void clear() {
@@ -227,6 +239,24 @@ public final class ReviewStore {
 
         entries.clear();
         saveHook.run();
+    }
+
+    /**
+     * Returns the number of the last entry id that was given out.
+     *
+     * @return the last used entry number
+     */
+    public long lastEntryId() {
+        return nextId.get();
+    }
+
+    /**
+     * Continues the entry ids after the given number, so that ids of removed entries are not used again.
+     *
+     * @param lastEntryId the last entry number of the previous session
+     */
+    public void continueEntryIds(long lastEntryId) {
+        nextId.accumulateAndGet(lastEntryId, Math::max);
     }
 
     /**

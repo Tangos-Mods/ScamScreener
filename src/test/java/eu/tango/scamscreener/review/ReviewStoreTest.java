@@ -6,6 +6,7 @@ import eu.tango.scamscreener.pipeline.data.StageResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -148,5 +149,20 @@ class ReviewStoreTest {
         assertEquals("review-1", entry.getId());
         assertEquals(1, store.entries().size());
         assertEquals("trust", store.entries().getFirst().getCaseMessages().getFirst().getSignalTagIds().getFirst());
+    }
+
+    @Test
+    void removeAllDropsTheGivenEntriesAndSavesOnce() {
+        AtomicInteger saves = new AtomicInteger();
+        ReviewStore store = new ReviewStore(saves::incrementAndGet);
+        for (String message : List.of("first", "second", "third")) {
+            store.createManual(null, "", message, 0, "", 1_000L, List.of(), List.of(), List.of());
+        }
+        saves.set(0);
+
+        store.removeAll(List.of("review-1", "review-3", "review-9"));
+
+        assertEquals(List.of("review-2"), store.entries().stream().map(ReviewEntry::getId).toList());
+        assertEquals(1, saves.get());
     }
 }

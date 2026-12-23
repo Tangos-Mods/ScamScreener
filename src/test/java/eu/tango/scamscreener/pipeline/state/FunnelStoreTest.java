@@ -66,4 +66,23 @@ class FunnelStoreTest {
         assertEquals(2, snapshot.recentSteps().size());
         assertEquals(2, snapshot.evidences().size());
     }
+
+    @Test
+    void forgetsSilentSenders() {
+        FunnelStore store = new FunnelStore(45_000L, 8);
+        store.record(new ChatEvent("hello", UUID.randomUUID(), "Alpha", 1_000L, ChatSourceType.PLAYER));
+
+        store.record(new ChatEvent("hello", UUID.randomUUID(), "Beta", 60_000L, ChatSourceType.PLAYER));
+
+        assertEquals(1, store.trackedSenderCount());
+    }
+
+    @Test
+    void entriesFromAClockThatRanAheadExpire() {
+        FunnelStore store = new FunnelStore(45_000L, 8);
+        UUID senderUuid = UUID.randomUUID();
+        store.record(new ChatEvent("hello", senderUuid, "Alpha", 3_600_000L, ChatSourceType.PLAYER));
+
+        assertEquals(0, store.snapshotFor(new ChatEvent("hello", senderUuid, "Alpha", 1_000L, ChatSourceType.PLAYER)).recentSteps().size());
+    }
 }

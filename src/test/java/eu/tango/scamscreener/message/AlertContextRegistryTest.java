@@ -90,4 +90,24 @@ class AlertContextRegistryTest {
         assertEquals("LevenshteinStage", context.ruleDetails().getFirst().source());
         assertEquals("Similarity match: \"middleman\"", context.ruleDetails().getFirst().detail());
     }
+
+    @Test
+    void aSemicolonInsideALinkDoesNotSplitTheReason() {
+        String reason = "Suspicious link: \"https://dsc.gg/abc;ref=1\"";
+        String id = AlertContextRegistry.register(
+            new ChatEvent("check https://dsc.gg/abc;ref=1", null, "Sam", 1_000L, ChatSourceType.PLAYER),
+            new PipelineDecision(PipelineDecision.Outcome.REVIEW, 20, "", List.of(StageResult.score("RuleStage", 20, reason)), List.of(reason))
+        );
+
+        AlertContextRegistry.AlertContext context = AlertContextRegistry.find(id).orElseThrow();
+        assertEquals(1, context.ruleDetails().size());
+        assertEquals(reason, context.ruleDetails().getFirst().detail());
+    }
+
+    @Test
+    void anEmptyPlayerContextIsNotReusedLater() {
+        assertTrue(AlertContextRegistry.createPlayerReviewContext("Sam").isPresent());
+
+        assertFalse(AlertContextRegistry.findMostRecentForPlayer("Sam").isPresent());
+    }
 }

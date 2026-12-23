@@ -1,10 +1,12 @@
 package eu.tango.scamscreener.pipeline.stage;
 
+import eu.tango.scamscreener.config.data.RulesConfig;
 import eu.tango.scamscreener.pipeline.core.Stage;
 import eu.tango.scamscreener.pipeline.data.ChatEvent;
 import eu.tango.scamscreener.pipeline.data.ChatSourceType;
 import eu.tango.scamscreener.pipeline.data.StageResult;
 import org.junit.jupiter.api.Test;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -27,6 +29,17 @@ class RuleStageTest {
         assertTrue(result.getReason().contains("Too-good-to-be-true wording"));
         assertTrue(result.getReason().contains("Urgency wording"));
         assertTrue(result.getReason().contains("Discord handle with platform mention"));
+    }
+
+    @Test
+    void aBrokenCustomPatternOnlyDisablesItsOwnRule() {
+        RulesConfig rulesConfig = new RulesConfig();
+        rulesConfig.ruleStage().setMiddlemanPattern("(middleman");
+        rulesConfig.ruleStage().setSuspiciousLinkPattern("[");
+
+        StageResult result = new RuleStage(rulesConfig).apply(ChatEvent.messageOnly("pay first then i give you the item", ChatSourceType.PLAYER));
+
+        assertTrue(result.getReason().contains("Upfront payment"), result.getReason());
     }
 
     @Test
@@ -228,5 +241,61 @@ class RuleStageTest {
         assertEquals(12, guaranteed.getScoreDelta());
         assertTrue(guaranteed.getReason().contains("Too-good-to-be-true wording"));
         assertEquals(12, dupe.getScoreDelta());
+    }
+
+    @Test
+    void scoresCoercionThreatsWithContractions() {
+        for (String message : List.of(
+            "you won't get your stuff back",
+            "you won\u2019t get your stuff back",
+            "you wont get your stuff back",
+            "if you don't join vc i sell it"
+        )) {
+            StageResult result = new RuleStage().apply(ChatEvent.messageOnly(message, ChatSourceType.PLAYER));
+
+            assertTrue(result.getReason().contains("Coercion or extortion wording"), message);
+        }
+    }
+
+    @Test
+    void phrasesMatchWithApostrophesAndUmlauts() {
+        RulesConfig rulesConfig = new RulesConfig();
+        rulesConfig.ruleStage().trustPhrases().add("vertrau mir f\u00fcr immer");
+        RuleStage stage = new RuleStage(rulesConfig);
+
+        for (String message : List.of("it's legit", "it\u2019s legit", "vertrau mir f\u00fcr immer")) {
+            StageResult result = stage.apply(ChatEvent.messageOnly(message, ChatSourceType.PLAYER));
+
+            assertTrue(result.getReason().contains("Trust manipulation wording"), message);
+        }
+        assertTrue(stage.apply(ChatEvent.messageOnly("don't wait, send your verification code", ChatSourceType.PLAYER))
+            .getReason().contains("Urgency wording"));
+    }
+
+    @Test
+    void disabledCombosLeaveNoReason() {
+        RulesConfig rulesConfig = new RulesConfig();
+        rulesConfig.ruleStage().setLinkRedirectComboEnabled(false);
+        rulesConfig.ruleStage().setTrustPaymentComboEnabled(false);
+        rulesConfig.ruleStage().setUrgencyAccountComboEnabled(false);
+        rulesConfig.ruleStage().setMiddlemanProofComboEnabled(false);
+
+        StageResult result = new RuleStage(rulesConfig).apply(ChatEvent.messageOnly(
+            "trust me pay first, join my discord https://discord.gg/test right now, send your password, trusted middleman i have proof",
+            ChatSourceType.PLAYER
+        ));
+
+        assertTrue(result.getScoreDelta() > 0);
+        assertTrue(result.getReasonIds().stream().noneMatch(id -> id.endsWith("_combo")), result.getReasonIds().toString());
+    }
+
+    @Test
+    void customPatternsIgnoreCase() {
+        RulesConfig rulesConfig = new RulesConfig();
+        rulesConfig.ruleStage().setExternalPlatformPattern("\\b(?:Signal|PayPal)\\b");
+
+        StageResult result = new RuleStage(rulesConfig).apply(ChatEvent.messageOnly("send via PayPal", ChatSourceType.PLAYER));
+
+        assertTrue(result.getReason().contains("External platform push"), result.getReason());
     }
 }

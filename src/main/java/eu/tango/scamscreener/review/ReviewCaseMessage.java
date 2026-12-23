@@ -1,6 +1,5 @@
 package eu.tango.scamscreener.review;
 
-import eu.tango.scamscreener.chat.ChatLineClassifier;
 import eu.tango.scamscreener.pipeline.data.ChatSourceType;
 import eu.tango.scamscreener.training.TrainingCaseMappings;
 import lombok.Getter;
@@ -227,6 +226,6 @@ public final class ReviewCaseMessage {
             return "";
         }
 
-        return ChatLineClassifier.displayMessageOnly(rawMessage.replace('\n', ' ').replace('\r', ' ').trim());
+        return rawMessage.replace('\n', ' ').replace('\r', ' ').trim();
     }
 }

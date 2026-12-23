@@ -83,7 +83,7 @@ Diese Punkte funktionieren zwar teilweise noch, sind aber noch kein sauberer fin
 | Add Case Message | Manuelle Eingabe war möglich bzw. der Flow war unklar. | Öffnet einen Chat-Picker für gecachte Nachrichten statt Freitext. |
 | Case Message Picker | Kein echter Auswahl-Workflow für vorhandene Chatzeilen. | Auswahl aus gecachten Chatnachrichten, mit `Add Selected`, `Add All Visible` und `Add Last 10`. |
 | Picker Inhalt | Konnte irrelevante oder systemische Zeilen enthalten. | Zeigt nur echte Player-Nachrichten und aktualisiert sich automatisch. |
-| Chat-Erkennung | Zu generisch; viele Zeilen mit Doppelpunkt konnten falsch als Playerchat gelten. | Hypixel-nahe Erkennung: Public nur mit `[Level]`, DMs nur `From:`, Guild nur `Guild >`, Party nur `Party >`. |
+| Chat-Erkennung | Zu generisch; viele Zeilen mit Doppelpunkt konnten falsch als Playerchat gelten. | Hypixel-nahe Erkennung: Public nur mit `[Level]`, DMs nur `From Name:`, Guild nur `Guild >`, Party nur `Party >`. |
 | UI-Nachrichtenanzeige | Prefixe und Spielernamen wurden oft mit angezeigt. | In Review-/Alert-Views wird vorrangig der bereinigte Nachrichteninhalt gezeigt. |
 | Rules Screen | Normale Nutzer konnten direkt an Score-/Threshold-Werten drehen. | Der normale Rules-Screen schaltet nur noch Stages, Trigger und Combos an oder aus. |
 | Advanced Rules | Kein klarer Schutz vor riskanten Pipeline-Änderungen. | Eigener Experten-Screen hinter einer `I KNOW WHAT I AM DOING`-Warnung. |

@@ -2,6 +2,7 @@ package eu.tango.scamscreener.message;
 
 import eu.tango.scamscreener.update.ModrinthUpdateChecker;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.client.Minecraft;
 
 /**
  * Shows a local update notification when a newer Modrinth release is available.
@@ -32,6 +33,10 @@ public final class UpdateJoinNotifier {
             return;
         }
         if (updateInfo.latestVersion().equalsIgnoreCase(lastNotifiedVersion)) {
+            return;
+        }
+        if (Minecraft.getInstance().player == null) {
+            // Already left the server again, the next join shows it.
             return;
         }
 

@@ -42,34 +42,36 @@ public final class ScamScreenerMainScreen extends BaseScreen {
         int buttonWidth = column.buttonWidth();
         int x = column.x();
         int y = column.y();
+        // Eight rows and the note have to fit above the footer, also at 427x240.
+        int rowHeight = Math.clamp((footerY() - y - 12) / 8, DEFAULT_BUTTON_HEIGHT, ROW_HEIGHT);
 
         alertLevelButton = addRenderableWidget(
             Button.builder(Component.empty(), button -> cycleAlertLevel())
                 .bounds(x, y, buttonWidth, DEFAULT_BUTTON_HEIGHT)
                 .build()
         );
-        y += ROW_HEIGHT;
+        y += rowHeight;
 
         autoCaptureButton = addRenderableWidget(
             Button.builder(Component.empty(), button -> cycleAutoCaptureLevel())
                 .bounds(x, y, buttonWidth, DEFAULT_BUTTON_HEIGHT)
                 .build()
         );
-        y += ROW_HEIGHT;
+        y += rowHeight;
 
         autoLeaveButton = addRenderableWidget(
             Button.builder(Component.empty(), button -> toggleAutoLeave())
                 .bounds(x, y, buttonWidth, DEFAULT_BUTTON_HEIGHT)
                 .build()
         );
-        y += ROW_HEIGHT;
+        y += rowHeight;
 
         muteFilterButton = addRenderableWidget(
             Button.builder(Component.empty(), button -> toggleMuteFilter())
                 .bounds(x, y, buttonWidth, DEFAULT_BUTTON_HEIGHT)
                 .build()
         );
-        y += ROW_HEIGHT;
+        y += rowHeight;
 
         int menuWidth = buttonWidth;
         int menuX = x;
@@ -90,7 +92,7 @@ public final class ScamScreenerMainScreen extends BaseScreen {
                 .bounds(columnX(menuX, menuButtonWidth, DEFAULT_SPLIT_GAP, 2), y, menuButtonWidth, DEFAULT_BUTTON_HEIGHT)
                 .build()
         );
-        y += ROW_HEIGHT;
+        y += rowHeight;
 
         addRenderableWidget(
             Button.builder(Component.literal("Message Settings"), button -> this.minecraft.gui.setScreen(new MessageSettingsScreen(this)))
@@ -107,14 +109,14 @@ public final class ScamScreenerMainScreen extends BaseScreen {
                 .bounds(columnX(menuX, menuButtonWidth, DEFAULT_SPLIT_GAP, 2), y, menuButtonWidth, DEFAULT_BUTTON_HEIGHT)
                 .build()
         );
-        y += ROW_HEIGHT;
+        y += rowHeight;
 
         addRenderableWidget(
             Button.builder(Component.literal("Whitelist"), button -> this.minecraft.gui.setScreen(new WhitelistScreen(this)))
                 .bounds(x, y, buttonWidth, DEFAULT_BUTTON_HEIGHT)
                 .build()
         );
-        y += ROW_HEIGHT;
+        y += rowHeight;
 
         int halfWidth = splitWidth(buttonWidth, 2, DEFAULT_SPLIT_GAP);
         addRenderableWidget(
@@ -134,9 +136,7 @@ public final class ScamScreenerMainScreen extends BaseScreen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         context.pose().pushMatrix();
         context.pose().scale(0.5F, 0.5F);
         context.centeredText(
@@ -166,11 +166,10 @@ public final class ScamScreenerMainScreen extends BaseScreen {
     }
 
     private void cycleAutoCaptureLevel() {
-        RuntimeConfig.ReviewSettings review = ScamScreenerRuntime.getInstance().config().review();
-        RuntimeConfig.AlertSettings alerts = ScamScreenerRuntime.getInstance().config().alerts();
-        AutoCaptureAlertLevel nextLevel = alerts.autoCaptureLevel().next();
-        alerts.setAutoCaptureLevel(nextLevel);
-        review.setCaptureEnabled(nextLevel != AutoCaptureAlertLevel.OFF);
+        RuntimeConfig config = ScamScreenerRuntime.getInstance().config();
+        AutoCaptureAlertLevel nextLevel = config.effectiveAutoCaptureLevel().next();
+        config.alerts().setAutoCaptureLevel(nextLevel);
+        config.review().setCaptureEnabled(nextLevel != AutoCaptureAlertLevel.OFF);
         ScamScreenerRuntime.getInstance().saveConfig();
         refreshButtons();
     }
@@ -204,7 +203,7 @@ public final class ScamScreenerMainScreen extends BaseScreen {
             alertLevelButton.setMessage(Component.literal("Alert Threshold: " + config.alerts().minimumRiskLevel().name()));
         }
         if (autoCaptureButton != null) {
-            AutoCaptureAlertLevel autoCaptureLevel = config.alerts().autoCaptureLevel();
+            AutoCaptureAlertLevel autoCaptureLevel = config.effectiveAutoCaptureLevel();
             boolean enabled = autoCaptureLevel != AutoCaptureAlertLevel.OFF;
             String detail = enabled ? " (" + autoCaptureLevel.name() + "+)" : "";
             autoCaptureButton.setMessage(toggleText("Auto-Capture Cases: ", enabled, detail));

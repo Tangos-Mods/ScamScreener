@@ -82,6 +82,28 @@ class ChatLineClassifierTest {
     }
 
     @Test
+    void parsesPrivateMessagesWithTheColonBehindTheSender() {
+        assertPlayerLine("From [MVP+] Eisengolem: Boop!", "Eisengolem", "Boop!");
+        assertPlayerLine("From nea89o: hiii", "nea89o", "hiii");
+    }
+
+    @Test
+    void stashPickupIsNotAPrivateMessage() {
+        assertEquals(ChatLineClassifier.ChatLineType.SYSTEM, ChatLineClassifier.classify("From stash: Pufferfish"));
+    }
+
+    @Test
+    void parsesGuildMessagesWithGuildRankBehindTheSender() {
+        assertPlayerLine("Guild > [MVP+] infave [Em]: CEMENT DRINKERS INCORPORATED", "infave", "CEMENT DRINKERS INCORPORATED");
+        assertPlayerLine("Guild > lrg89 [Iron]: h", "lrg89", "h");
+    }
+
+    @Test
+    void parsesPublicMessagesWithSpacesInsideAnIslandRank() {
+        assertPlayerLine("[302] \u266B [Buddy \u30C4] [MVP+] lrg89: problematic", "lrg89", "problematic");
+    }
+
+    @Test
     void ignoresInvalidPlayerLikeFormats() {
         String invalidPublicLine = "[123] Auction Bot: deal now";
         String invalidDirectMessageLine = "From: Server Team: maintenance";
@@ -109,5 +131,20 @@ class ChatLineClassifierTest {
         assertEquals("Your Ocelot is ready to pick up!", ChatLineClassifier.displayMessageOnly("[NPC] Kat: Your Ocelot is ready to pick up!"));
         assertEquals("use /ah to bid", ChatLineClassifier.displayMessageOnly("Auction expires in 5m: use /ah to bid"));
         assertEquals("plain message", ChatLineClassifier.displayMessageOnly("plain message"));
+    }
+
+    private static void assertPlayerLine(String rawLine, String expectedSender, String expectedMessage) {
+        ChatLineClassifier.ParsedPlayerLine parsed = ChatLineClassifier.parsePlayerMessage(rawLine).orElse(null);
+        assertNotNull(parsed, rawLine);
+        assertEquals(expectedSender, parsed.senderName());
+        assertEquals(expectedMessage, parsed.message());
+    }
+
+    @Test
+    void recognizesOneAndTwoLetterPlayerNames() {
+        ChatLineClassifier.ParsedPlayerLine line = ChatLineClassifier.parsePlayerMessage("[300] [MVP+] Jo: pay first").orElseThrow();
+
+        assertEquals("Jo", line.senderName());
+        assertEquals("pay first", line.message());
     }
 }

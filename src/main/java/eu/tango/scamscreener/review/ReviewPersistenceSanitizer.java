@@ -71,7 +71,7 @@ public final class ReviewPersistenceSanitizer {
 
         String sanitizedValue = value.replace('\n', ' ').replace('\r', ' ').trim();
         if (simplifyChatMessage) {
-            sanitizedValue = ChatLineClassifier.displayMessageOnly(sanitizedValue);
+            sanitizedValue = ChatLineClassifier.playerTextOnly(sanitizedValue);
         }
 
         sanitizedValue = UUID_PATTERN.matcher(sanitizedValue).replaceAll(UUID_PLACEHOLDER);

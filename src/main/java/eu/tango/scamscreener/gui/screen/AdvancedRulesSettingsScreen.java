@@ -26,6 +26,7 @@ public final class AdvancedRulesSettingsScreen extends BaseScreen {
     private static final long MAX_WINDOW_MS = 600_000L;
     private static final long WINDOW_STEP_MS = 30_000L;
     private static final int BUTTON_ROW_STEP = DEFAULT_BUTTON_HEIGHT + 2;
+    private static final RulesConfig DEFAULTS = new RulesConfig();
 
     private final Screen navigationParent;
     private final Section section;
@@ -44,16 +45,16 @@ public final class AdvancedRulesSettingsScreen extends BaseScreen {
     protected void init() {
         int contentWidth = rulesContentWidth();
         int x = centeredX(contentWidth);
-        int columnWidth = splitWidth(contentWidth, 2, DEFAULT_SPLIT_GAP);
-        int leftX = columnX(x, columnWidth, DEFAULT_SPLIT_GAP, 0);
-        int rightX = columnX(x, columnWidth, DEFAULT_SPLIT_GAP, 1);
-        int y = CONTENT_TOP + 20;
+        int y = CONTENT_TOP + 30;
 
         List<SettingAction> actions = buildActions();
+        // The rule stage has too many settings for two columns on small screens.
+        int columns = actions.size() > 12 ? 3 : 2;
+        int columnWidth = splitWidth(contentWidth, columns, DEFAULT_SPLIT_GAP);
         for (int index = 0; index < actions.size(); index++) {
             SettingAction action = actions.get(index);
-            int buttonX = (index % 2 == 0) ? leftX : rightX;
-            int buttonY = y + ((index / 2) * BUTTON_ROW_STEP);
+            int buttonX = columnX(x, columnWidth, DEFAULT_SPLIT_GAP, index % columns);
+            int buttonY = y + ((index / columns) * BUTTON_ROW_STEP);
             addSettingButton(buttonX, buttonY, columnWidth, action);
         }
 
@@ -89,9 +90,7 @@ public final class AdvancedRulesSettingsScreen extends BaseScreen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         RulesConfig rules = rules();
         int left = centeredX(rulesContentWidth());
         int y = CONTENT_TOP - 18;
@@ -121,10 +120,11 @@ public final class AdvancedRulesSettingsScreen extends BaseScreen {
 
     private void buildMuteActions(List<SettingAction> actions) {
         RulesConfig.MuteStageSettings muteStage = rules().muteStage();
+        RulesConfig.MuteStageSettings defaults = DEFAULTS.muteStage();
         addAction(actions, "Harmless Max Len: " + muteStage.getHarmlessMessageMaxLength(),
             () -> muteStage.setHarmlessMessageMaxLength(nextCounter(muteStage.getHarmlessMessageMaxLength(), 0, MAX_MIN_LENGTH)));
         addAction(actions, "Duplicate Window: " + formatWindow(muteStage.getDuplicateWindowMs()),
-            () -> muteStage.setDuplicateWindowMs(nextMuteWindowMs(muteStage.getDuplicateWindowMs())));
+            () -> muteStage.setDuplicateWindowMs(nextMuteWindowMs(muteStage.getDuplicateWindowMs(), defaults.getDuplicateWindowMs())));
         addAction(actions, "Duplicate Cache: " + muteStage.getDuplicateCacheSize(),
             () -> muteStage.setDuplicateCacheSize(nextCounter(muteStage.getDuplicateCacheSize(), 0, MAX_STORE_HISTORY)));
         addAction(actions, "Duplicate Max Len: " + muteStage.getDuplicateMaxMessageLength(),
@@ -133,36 +133,37 @@ public final class AdvancedRulesSettingsScreen extends BaseScreen {
 
     private void buildRuleStageActions(List<SettingAction> actions) {
         RulesConfig.RuleStageSettings ruleStage = rules().ruleStage();
+        RulesConfig.RuleStageSettings defaults = DEFAULTS.ruleStage();
         addAction(actions, "Link Score: " + ruleStage.getSuspiciousLinkScore(),
-            () -> ruleStage.setSuspiciousLinkScore(nextScore(ruleStage.getSuspiciousLinkScore())));
+            () -> ruleStage.setSuspiciousLinkScore(nextScore(ruleStage.getSuspiciousLinkScore(), defaults.getSuspiciousLinkScore())));
         addAction(actions, "External Score: " + ruleStage.getExternalPlatformScore(),
-            () -> ruleStage.setExternalPlatformScore(nextScore(ruleStage.getExternalPlatformScore())));
+            () -> ruleStage.setExternalPlatformScore(nextScore(ruleStage.getExternalPlatformScore(), defaults.getExternalPlatformScore())));
         addAction(actions, "Payment Score: " + ruleStage.getUpfrontPaymentScore(),
-            () -> ruleStage.setUpfrontPaymentScore(nextScore(ruleStage.getUpfrontPaymentScore())));
+            () -> ruleStage.setUpfrontPaymentScore(nextScore(ruleStage.getUpfrontPaymentScore(), defaults.getUpfrontPaymentScore())));
         addAction(actions, "Account Score: " + ruleStage.getAccountDataScore(),
-            () -> ruleStage.setAccountDataScore(nextScore(ruleStage.getAccountDataScore())));
+            () -> ruleStage.setAccountDataScore(nextScore(ruleStage.getAccountDataScore(), defaults.getAccountDataScore())));
         addAction(actions, "Too Good Score: " + ruleStage.getTooGoodScore(),
-            () -> ruleStage.setTooGoodScore(nextScore(ruleStage.getTooGoodScore())));
+            () -> ruleStage.setTooGoodScore(nextScore(ruleStage.getTooGoodScore(), defaults.getTooGoodScore())));
         addAction(actions, "Coercion Score: " + ruleStage.getCoercionThreatScore(),
-            () -> ruleStage.setCoercionThreatScore(nextScore(ruleStage.getCoercionThreatScore())));
+            () -> ruleStage.setCoercionThreatScore(nextScore(ruleStage.getCoercionThreatScore(), defaults.getCoercionThreatScore())));
         addAction(actions, "Middleman Score: " + ruleStage.getMiddlemanClaimScore(),
-            () -> ruleStage.setMiddlemanClaimScore(nextScore(ruleStage.getMiddlemanClaimScore())));
+            () -> ruleStage.setMiddlemanClaimScore(nextScore(ruleStage.getMiddlemanClaimScore(), defaults.getMiddlemanClaimScore())));
         addAction(actions, "Proof Bait Score: " + ruleStage.getProofBaitScore(),
-            () -> ruleStage.setProofBaitScore(nextScore(ruleStage.getProofBaitScore())));
+            () -> ruleStage.setProofBaitScore(nextScore(ruleStage.getProofBaitScore(), defaults.getProofBaitScore())));
         addAction(actions, "Urgency Score: " + ruleStage.getUrgencyScore(),
-            () -> ruleStage.setUrgencyScore(nextScore(ruleStage.getUrgencyScore())));
+            () -> ruleStage.setUrgencyScore(nextScore(ruleStage.getUrgencyScore(), defaults.getUrgencyScore())));
         addAction(actions, "Trust Score: " + ruleStage.getTrustScore(),
-            () -> ruleStage.setTrustScore(nextScore(ruleStage.getTrustScore())));
+            () -> ruleStage.setTrustScore(nextScore(ruleStage.getTrustScore(), defaults.getTrustScore())));
         addAction(actions, "Handle Score: " + ruleStage.getDiscordHandleScore(),
-            () -> ruleStage.setDiscordHandleScore(nextScore(ruleStage.getDiscordHandleScore())));
+            () -> ruleStage.setDiscordHandleScore(nextScore(ruleStage.getDiscordHandleScore(), defaults.getDiscordHandleScore())));
         addAction(actions, "Link+Redirect: " + ruleStage.getLinkRedirectComboScore(),
-            () -> ruleStage.setLinkRedirectComboScore(nextScore(ruleStage.getLinkRedirectComboScore())));
+            () -> ruleStage.setLinkRedirectComboScore(nextScore(ruleStage.getLinkRedirectComboScore(), defaults.getLinkRedirectComboScore())));
         addAction(actions, "Trust+Payment: " + ruleStage.getTrustPaymentComboScore(),
-            () -> ruleStage.setTrustPaymentComboScore(nextScore(ruleStage.getTrustPaymentComboScore())));
+            () -> ruleStage.setTrustPaymentComboScore(nextScore(ruleStage.getTrustPaymentComboScore(), defaults.getTrustPaymentComboScore())));
         addAction(actions, "Urgency+Account: " + ruleStage.getUrgencyAccountComboScore(),
-            () -> ruleStage.setUrgencyAccountComboScore(nextScore(ruleStage.getUrgencyAccountComboScore())));
+            () -> ruleStage.setUrgencyAccountComboScore(nextScore(ruleStage.getUrgencyAccountComboScore(), defaults.getUrgencyAccountComboScore())));
         addAction(actions, "MM+Proof: " + ruleStage.getMiddlemanProofComboScore(),
-            () -> ruleStage.setMiddlemanProofComboScore(nextScore(ruleStage.getMiddlemanProofComboScore())));
+            () -> ruleStage.setMiddlemanProofComboScore(nextScore(ruleStage.getMiddlemanProofComboScore(), defaults.getMiddlemanProofComboScore())));
         addAction(actions, "Urgency Hits: " + ruleStage.getUrgencyThreshold(),
             () -> ruleStage.setUrgencyThreshold(nextCounter(ruleStage.getUrgencyThreshold(), 1, MAX_THRESHOLD)));
         addAction(actions, "Trust Hits: " + ruleStage.getTrustThreshold(),
@@ -177,6 +178,7 @@ public final class AdvancedRulesSettingsScreen extends BaseScreen {
 
     private void buildBehaviorActions(List<SettingAction> actions) {
         RulesConfig.BehaviorStageSettings behaviorStage = rules().behaviorStage();
+        RulesConfig.BehaviorStageSettings defaults = DEFAULTS.behaviorStage();
         addAction(actions, "Min Repeat Len: " + behaviorStage.getMinRepeatMessageLength(),
             () -> behaviorStage.setMinRepeatMessageLength(nextCounter(behaviorStage.getMinRepeatMessageLength(), 1, MAX_MIN_LENGTH)));
         addAction(actions, "Min Burst Len: " + behaviorStage.getMinBurstMessageLength(),
@@ -184,57 +186,59 @@ public final class AdvancedRulesSettingsScreen extends BaseScreen {
         addAction(actions, "Repeat Hits: " + behaviorStage.getRepeatedMessageThreshold(),
             () -> behaviorStage.setRepeatedMessageThreshold(nextCounter(behaviorStage.getRepeatedMessageThreshold(), 1, MAX_THRESHOLD)));
         addAction(actions, "Repeat Score: " + behaviorStage.getRepeatedMessageScore(),
-            () -> behaviorStage.setRepeatedMessageScore(nextScore(behaviorStage.getRepeatedMessageScore())));
+            () -> behaviorStage.setRepeatedMessageScore(nextScore(behaviorStage.getRepeatedMessageScore(), defaults.getRepeatedMessageScore())));
         addAction(actions, "Burst Hits: " + behaviorStage.getBurstContactThreshold(),
             () -> behaviorStage.setBurstContactThreshold(nextCounter(behaviorStage.getBurstContactThreshold(), 1, MAX_THRESHOLD)));
         addAction(actions, "Burst Score: " + behaviorStage.getBurstContactScore(),
-            () -> behaviorStage.setBurstContactScore(nextScore(behaviorStage.getBurstContactScore())));
+            () -> behaviorStage.setBurstContactScore(nextScore(behaviorStage.getBurstContactScore(), defaults.getBurstContactScore())));
         addAction(actions, "Combo Min: " + behaviorStage.getComboBonusMinimum(),
             () -> behaviorStage.setComboBonusMinimum(nextCounter(behaviorStage.getComboBonusMinimum(), 0, MAX_THRESHOLD)));
         addAction(actions, "Combo Divisor: " + behaviorStage.getComboBonusDivisor(),
             () -> behaviorStage.setComboBonusDivisor(nextCounter(behaviorStage.getComboBonusDivisor(), 1, MAX_THRESHOLD)));
         addAction(actions, "Window: " + formatWindow(behaviorStage.getWindowMs()),
-            () -> behaviorStage.setWindowMs(nextWindowMs(behaviorStage.getWindowMs())));
+            () -> behaviorStage.setWindowMs(nextWindowMs(behaviorStage.getWindowMs(), defaults.getWindowMs())));
         addAction(actions, "History: " + behaviorStage.getMaxHistory(),
             () -> behaviorStage.setMaxHistory(nextCounter(behaviorStage.getMaxHistory(), 1, MAX_STORE_HISTORY)));
     }
 
     private void buildTrendActions(List<SettingAction> actions) {
         RulesConfig.TrendStageSettings trendStage = rules().trendStage();
+        RulesConfig.TrendStageSettings defaults = DEFAULTS.trendStage();
         addAction(actions, "Min Trend Len: " + trendStage.getMinTrendMessageLength(),
             () -> trendStage.setMinTrendMessageLength(nextCounter(trendStage.getMinTrendMessageLength(), 1, MAX_MIN_LENGTH)));
         addAction(actions, "Repeat Score: " + trendStage.getSingleSenderRepeatScore(),
-            () -> trendStage.setSingleSenderRepeatScore(nextScore(trendStage.getSingleSenderRepeatScore())));
+            () -> trendStage.setSingleSenderRepeatScore(nextScore(trendStage.getSingleSenderRepeatScore(), defaults.getSingleSenderRepeatScore())));
         addAction(actions, "Wave Score: " + trendStage.getMultiSenderWaveScore(),
-            () -> trendStage.setMultiSenderWaveScore(nextScore(trendStage.getMultiSenderWaveScore())));
+            () -> trendStage.setMultiSenderWaveScore(nextScore(trendStage.getMultiSenderWaveScore(), defaults.getMultiSenderWaveScore())));
         addAction(actions, "Wave Hits: " + trendStage.getMultiSenderWaveThreshold(),
             () -> trendStage.setMultiSenderWaveThreshold(nextCounter(trendStage.getMultiSenderWaveThreshold(), 1, MAX_THRESHOLD)));
         addAction(actions, "Window: " + formatWindow(trendStage.getWindowMs()),
-            () -> trendStage.setWindowMs(nextWindowMs(trendStage.getWindowMs())));
+            () -> trendStage.setWindowMs(nextWindowMs(trendStage.getWindowMs(), defaults.getWindowMs())));
         addAction(actions, "History: " + trendStage.getMaxHistory(),
             () -> trendStage.setMaxHistory(nextCounter(trendStage.getMaxHistory(), 1, MAX_STORE_HISTORY)));
     }
 
     private void buildFunnelActions(List<SettingAction> actions) {
         RulesConfig.FunnelStageSettings funnelStage = rules().funnelStage();
+        RulesConfig.FunnelStageSettings defaults = DEFAULTS.funnelStage();
         addAction(actions, "Contact->Ext: " + funnelStage.getExternalAfterContactScore(),
-            () -> funnelStage.setExternalAfterContactScore(nextScore(funnelStage.getExternalAfterContactScore())));
+            () -> funnelStage.setExternalAfterContactScore(nextScore(funnelStage.getExternalAfterContactScore(), defaults.getExternalAfterContactScore())));
         addAction(actions, "Ext->Payment: " + funnelStage.getPaymentAfterExternalScore(),
-            () -> funnelStage.setPaymentAfterExternalScore(nextScore(funnelStage.getPaymentAfterExternalScore())));
+            () -> funnelStage.setPaymentAfterExternalScore(nextScore(funnelStage.getPaymentAfterExternalScore(), defaults.getPaymentAfterExternalScore())));
         addAction(actions, "Trust->Payment: " + funnelStage.getPaymentAfterTrustScore(),
-            () -> funnelStage.setPaymentAfterTrustScore(nextScore(funnelStage.getPaymentAfterTrustScore())));
+            () -> funnelStage.setPaymentAfterTrustScore(nextScore(funnelStage.getPaymentAfterTrustScore(), defaults.getPaymentAfterTrustScore())));
         addAction(actions, "Ext->Account: " + funnelStage.getAccountAfterExternalScore(),
-            () -> funnelStage.setAccountAfterExternalScore(nextScore(funnelStage.getAccountAfterExternalScore())));
+            () -> funnelStage.setAccountAfterExternalScore(nextScore(funnelStage.getAccountAfterExternalScore(), defaults.getAccountAfterExternalScore())));
         addAction(actions, "Trust->Account: " + funnelStage.getAccountAfterTrustScore(),
-            () -> funnelStage.setAccountAfterTrustScore(nextScore(funnelStage.getAccountAfterTrustScore())));
+            () -> funnelStage.setAccountAfterTrustScore(nextScore(funnelStage.getAccountAfterTrustScore(), defaults.getAccountAfterTrustScore())));
         addAction(actions, "Full Chain: " + funnelStage.getFullChainBonusScore(),
-            () -> funnelStage.setFullChainBonusScore(nextScore(funnelStage.getFullChainBonusScore())));
+            () -> funnelStage.setFullChainBonusScore(nextScore(funnelStage.getFullChainBonusScore(), defaults.getFullChainBonusScore())));
         addAction(actions, "Bridge Min: " + funnelStage.getTrustBridgeBonusMinimum(),
             () -> funnelStage.setTrustBridgeBonusMinimum(nextCounter(funnelStage.getTrustBridgeBonusMinimum(), 1, MAX_THRESHOLD)));
         addAction(actions, "Bridge Div: " + funnelStage.getTrustBridgeBonusDivisor(),
             () -> funnelStage.setTrustBridgeBonusDivisor(nextCounter(funnelStage.getTrustBridgeBonusDivisor(), 1, MAX_THRESHOLD)));
         addAction(actions, "Window: " + formatWindow(funnelStage.getWindowMs()),
-            () -> funnelStage.setWindowMs(nextWindowMs(funnelStage.getWindowMs())));
+            () -> funnelStage.setWindowMs(nextWindowMs(funnelStage.getWindowMs(), defaults.getWindowMs())));
         addAction(actions, "History: " + funnelStage.getMaxHistory(),
             () -> funnelStage.setMaxHistory(nextCounter(funnelStage.getMaxHistory(), 1, MAX_STORE_HISTORY)));
     }
@@ -271,14 +275,26 @@ public final class AdvancedRulesSettingsScreen extends BaseScreen {
         return Math.min(560, Math.max(320, this.width - 40));
     }
 
-    private static int nextScore(int currentValue) {
-        int safeCurrentValue = Math.max(0, currentValue);
-        int nextValue = safeCurrentValue + SCORE_STEP;
-        if (nextValue > MAX_SCORE) {
-            return 0;
+    private static int nextScore(int currentValue, int defaultValue) {
+        return (int) nextStep(currentValue, defaultValue, SCORE_STEP, 0L, MAX_SCORE);
+    }
+
+    private static long nextWindowMs(long currentValue, long defaultValue) {
+        return nextStep(currentValue, defaultValue, WINDOW_STEP_MS, MIN_WINDOW_MS, MAX_WINDOW_MS);
+    }
+
+    private static long nextMuteWindowMs(long currentValue, long defaultValue) {
+        return nextStep(currentValue, defaultValue, WINDOW_STEP_MS, 0L, MAX_WINDOW_MS);
+    }
+
+    // Many defaults lie between two steps. They get a stop of their own, there is no other way back to them.
+    private static long nextStep(long currentValue, long defaultValue, long step, long minValue, long maxValue) {
+        long nextValue = (Math.max(0L, currentValue) / step + 1L) * step;
+        if (currentValue < defaultValue && defaultValue < nextValue) {
+            return defaultValue;
         }
 
-        return nextValue;
+        return nextValue > maxValue ? minValue : nextValue;
     }
 
     private static int nextCounter(int currentValue, int minValue, int maxValue) {
@@ -287,29 +303,6 @@ public final class AdvancedRulesSettingsScreen extends BaseScreen {
         int nextValue = Math.max(safeMinValue, currentValue) + 1;
         if (nextValue > safeMaxValue) {
             return safeMinValue;
-        }
-
-        return nextValue;
-    }
-
-    private static long nextWindowMs(long currentValue) {
-        long safeCurrentValue = Math.max(MIN_WINDOW_MS, currentValue);
-        long nextValue = safeCurrentValue + WINDOW_STEP_MS;
-        if (nextValue > MAX_WINDOW_MS) {
-            return MIN_WINDOW_MS;
-        }
-
-        return nextValue;
-    }
-
-    private static long nextMuteWindowMs(long currentValue) {
-        if (currentValue <= 0L) {
-            return MIN_WINDOW_MS;
-        }
-
-        long nextValue = currentValue + WINDOW_STEP_MS;
-        if (nextValue > MAX_WINDOW_MS) {
-            return 0L;
         }
 
         return nextValue;

@@ -1,5 +1,7 @@
 package eu.tango.scamscreener.message;
 
+import eu.tango.scamscreener.training.TrainingHubClient;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.MutableComponent;
 import org.junit.jupiter.api.Test;
@@ -83,6 +85,22 @@ class ClientMessagesTest {
         assertEquals("/ss training upload", extractClickValue(uploadStyle));
         assertNotNull(disableStyle.getClickEvent());
         assertEquals("/ss training reminder off", extractClickValue(disableStyle));
+    }
+
+    @Test
+    void mutePatternFeedbackMentionsTheDisabledFilter() {
+        assertEquals("[ScamScreener] Mute pattern added: discord.", ClientMessages.mutePatternAdded("discord", true).getString());
+        assertEquals(
+            "[ScamScreener] Mute pattern added: discord. The mute filter is off, turn it on with /ss mute.",
+            ClientMessages.mutePatternAdded("discord", false).getString()
+        );
+    }
+
+    @Test
+    void openHubLabelOpensTheTrainingHub() {
+        Style hubStyle = ClientMessages.trainingCasesExported(null).getSiblings().getLast().getStyle();
+
+        assertEquals(new ClickEvent.OpenUrl(TrainingHubClient.DEFAULT_BASE_URI), hubStyle.getClickEvent());
     }
 
     private static String extractClickValue(Style style) {

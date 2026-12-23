@@ -17,7 +17,7 @@ public final class TrainingCaseMappings {
     private static final String STAGE_UNKNOWN = "stage.unknown";
     private static final String REMOVED_TREND_ESCALATION_REASON_ID = "trend.wave_escalation";
     private static final Pattern SIMILARITY_REASON_PATTERN = Pattern.compile("^(.+?) matched \".*\" at \\d+\\.\\d{2}$");
-    private static final Pattern SPLIT_PATTERN = Pattern.compile(";\\s*");
+    private static final Pattern SPLIT_PATTERN = Pattern.compile(";\\s+");
 
     private TrainingCaseMappings() {
     }

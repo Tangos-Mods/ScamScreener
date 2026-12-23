@@ -81,12 +81,9 @@ public final class MessageSettingsScreen extends BaseScreen {
      * @param context the current draw context
      * @param mouseX the current mouse x position
      * @param mouseY the current mouse y position
-     * @param deltaTicks partial tick delta
      */
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         int left = centeredX(defaultButtonWidth());
         drawSectionTitle(context, left, CONTENT_TOP - 18, "Warnings");
         drawLine(context, left, CONTENT_TOP - 6, "These toggles control local risk and blacklist alerts.");

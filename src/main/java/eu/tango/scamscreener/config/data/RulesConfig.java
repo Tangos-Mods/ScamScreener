@@ -148,6 +148,20 @@ public final class RulesConfig implements VersionedConfig {
             "\\b(?:discord|telegram|whatsapp|instagram|snap(?:chat)?|t\\.me|dm me|dm me on discord|direct message me|add me on discord|join my discord|message me on discord|contact me on discord|discord server|server invite|join vc|vc|voice chat|voice channel|join call|discord call|voice call)\\b";
         public static final String DEFAULT_EXTERNAL_PLATFORM_PATTERN =
             "\\b(?:discord|telegram|whatsapp|instagram|snap(?:chat)?|t\\.me|dm me|dm me on discord|direct message me|add me on discord|join my discord|message me on discord|contact me on discord|discord server|server invite|join vc|voice chat|voice channel|join call|discord call|voice call)\\b";
+        public static final String V4_COERCION_THREAT_PATTERN =
+            "\\b(?:you\\s+will\\s+not\\s+get\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear)\\s+back"
+                + "|you\\s+won\\s+t\\s+get\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear)\\s+back"
+                + "|well\\s+then\\s+you\\s+will\\s+not\\s+get\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear)\\s+back"
+                + "|unless\\s+you\\s+(?:join|come)\\s+(?:vc|voice\\s+chat|voice\\s+channel|call)"
+                + "|if\\s+you\\s+don\\s+t\\s+(?:join|come)\\s+(?:vc|voice\\s+chat|voice\\s+channel|call)"
+                + "|or\\s+i\\s+keep\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear))\\b";
+        public static final String DEFAULT_COERCION_THREAT_PATTERN =
+            "\\b(?:you\\s+will\\s+not\\s+get\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear)\\s+back"
+                + "|you\\s+won\\W*t\\s+get\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear)\\s+back"
+                + "|well\\s+then\\s+you\\s+will\\s+not\\s+get\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear)\\s+back"
+                + "|unless\\s+you\\s+(?:join|come)\\s+(?:vc|voice\\s+chat|voice\\s+channel|call)"
+                + "|if\\s+you\\s+don\\W*t\\s+(?:join|come)\\s+(?:vc|voice\\s+chat|voice\\s+channel|call)"
+                + "|or\\s+i\\s+keep\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear))\\b";
 
         private boolean suspiciousLinkEnabled = true;
         private boolean externalPlatformEnabled = true;
@@ -197,13 +211,7 @@ public final class RulesConfig implements VersionedConfig {
             "\\b(?:tell|send|give|share|provide|enter|type|submit|post|drop|dm|message)(?:\\s+me)?\\s+(?:your\\s+)?(?:password|passwort|2fa|verification code|auth code|login details|email login|microsoft account|backup code|security code|otp|one time code|account email)\\b";
         private String tooGoodPattern =
             "\\b(?:free rank|free coins|100% safe|100 percent safe|guaranteed|garantiert|dupe|duped items?|risk free|free skyblock coins|cheap coins)\\b";
-        private String coercionThreatPattern =
-            "\\b(?:you\\s+will\\s+not\\s+get\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear)\\s+back"
-                + "|you\\s+won\\s+t\\s+get\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear)\\s+back"
-                + "|well\\s+then\\s+you\\s+will\\s+not\\s+get\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear)\\s+back"
-                + "|unless\\s+you\\s+(?:join|come)\\s+(?:vc|voice\\s+chat|voice\\s+channel|call)"
-                + "|if\\s+you\\s+don\\s+t\\s+(?:join|come)\\s+(?:vc|voice\\s+chat|voice\\s+channel|call)"
-                + "|or\\s+i\\s+keep\\s+(?:your|ur)\\s+(?:stuff|items?|armor|gear))\\b";
+        private String coercionThreatPattern = DEFAULT_COERCION_THREAT_PATTERN;
         private String urgencyAllowlistPattern = "\\b(?:auction|ah|flip|bin|bid|bidding)\\b";
         private String tradeContextAllowlistPattern = "\\b(?:sell|selling|buy|buying|trade|trading|price|coins?|payment|pay|lf|lb)\\b";
         private String trustAllowlistPattern = "\\b(?:guild|party|partying|coop|co-op|friend|friends|teammate|member|clan)\\b";
@@ -331,7 +339,7 @@ public final class RulesConfig implements VersionedConfig {
             new SimilarityPhrase("SIM_TOO_GOOD", "free rank", 8, 0.82),
             new SimilarityPhrase("SIM_TOO_GOOD", "free coins", 8, 0.82),
             new SimilarityPhrase("SIM_TOO_GOOD", "free skyblock coins", 10, 0.78),
-            new SimilarityPhrase("SIM_TOO_GOOD", "100 safe", 8, 0.74),
+            new SimilarityPhrase("SIM_TOO_GOOD", "100 safe", 8, 0.80),
             new SimilarityPhrase("SIM_URGENCY", "right now", 6, 0.82),
             new SimilarityPhrase("SIM_URGENCY", "right away", 6, 0.78),
             new SimilarityPhrase("SIM_URGENCY", "as soon as possible", 6, 0.74),
@@ -362,7 +370,7 @@ public final class RulesConfig implements VersionedConfig {
         private String category;
         private String phrase;
         private int score;
-        private double threshold;
+        private double threshold = 0.8;
 
         /**
          * Creates one similarity phrase entry.

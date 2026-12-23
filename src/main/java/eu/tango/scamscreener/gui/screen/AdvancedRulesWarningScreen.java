@@ -36,9 +36,7 @@ public final class AdvancedRulesWarningScreen extends BaseScreen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
-
+    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         int left = centeredX(defaultButtonWidth());
         int y = CONTENT_TOP - 6;
         drawSectionTitle(context, left, y, "Danger Zone");

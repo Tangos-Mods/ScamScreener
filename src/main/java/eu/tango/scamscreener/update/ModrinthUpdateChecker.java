@@ -4,6 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.annotations.SerializedName;
 import eu.tango.scamscreener.ScamScreenerMod;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.SemanticVersion;
+import net.fabricmc.loader.api.Version;
+import net.fabricmc.loader.api.VersionParsingException;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -16,7 +19,9 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * Lightweight Modrinth update checker used for join-time notifications.
@@ -93,7 +98,7 @@ public final class ModrinthUpdateChecker {
 
     private static CompletableFuture<UpdateInfo> fetchLatestUpdateAsync() {
         String currentVersion = currentVersion();
-        HttpRequest request = HttpRequest.newBuilder(buildVersionsUri())
+        HttpRequest request = HttpRequest.newBuilder(buildVersionsUri(ScamScreenerMod.MINECRAFT))
             .header("Accept", "application/json")
             .header("User-Agent", "ScamScreener/" + currentVersion)
             .timeout(REQUEST_TIMEOUT)
@@ -101,12 +106,19 @@ public final class ModrinthUpdateChecker {
             .build();
 
         return HTTP_CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-            .thenApply(response -> parseLatestUpdate(response, currentVersion));
+            // The request timeout ends with the headers, this one covers the body too.
+            .orTimeout(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS)
+            .thenApply(response -> parseLatestUpdate(response.statusCode(), response.body(), currentVersion));
     }
 
-    private static URI buildVersionsUri() {
+    static URI buildVersionsUri(String minecraftVersion) {
         String loaders = URLEncoder.encode("[\"fabric\"]", StandardCharsets.UTF_8);
-        String gameVersions = URLEncoder.encode("[\"" + ScamScreenerMod.MINECRAFT + "\"]", StandardCharsets.UTF_8);
+        // The next build for 26.4.x may only be listed for 26.4 and a newer hotfix.
+        String baseVersion = minecraftVersion.replaceFirst("^(\\d+\\.\\d+)\\..*", "$1");
+        String gameVersions = URLEncoder.encode(
+            GSON.toJson(Stream.of(minecraftVersion, baseVersion).distinct().toList()),
+            StandardCharsets.UTF_8
+        );
         return URI.create(
             "https://api.modrinth.com/v2/project/" + MODRINTH_PROJECT_ID
                 + "/version?loaders=" + loaders
@@ -115,32 +127,27 @@ public final class ModrinthUpdateChecker {
         );
     }
 
-    private static UpdateInfo parseLatestUpdate(HttpResponse<String> response, String currentVersion) {
-        if (response == null || response.statusCode() / 100 != 2 || response.body() == null || response.body().isBlank()) {
+    static UpdateInfo parseLatestUpdate(int statusCode, String body, String currentVersion) {
+        if (statusCode / 100 != 2 || body == null || body.isBlank()) {
             return null;
         }
 
-        ModrinthVersion[] versions = GSON.fromJson(response.body(), ModrinthVersion[].class);
+        ModrinthVersion[] versions = GSON.fromJson(body, ModrinthVersion[].class);
         if (versions == null || versions.length == 0) {
             return null;
         }
 
         ModrinthVersion latestVersion = Arrays.stream(versions)
-            .filter(ModrinthUpdateChecker::isEligibleVersion)
+            .filter(version -> isEligibleVersion(version) && isNewer(version.versionNumber, currentVersion))
             .max(Comparator.comparing(ModrinthUpdateChecker::publishedAt))
             .orElse(null);
         if (latestVersion == null) {
             return null;
         }
 
-        String latestVersionNumber = normalizeVersion(latestVersion.versionNumber);
-        if (latestVersionNumber.isBlank() || latestVersionNumber.equals(normalizeVersion(currentVersion))) {
-            return null;
-        }
-
         return new UpdateInfo(
             currentVersion,
-            latestVersionNumber,
+            normalizeVersion(latestVersion.versionNumber),
             MODRINTH_PROJECT_URL,
             latestVersion.changelog == null ? "" : latestVersion.changelog
         );
@@ -163,6 +170,15 @@ public final class ModrinthUpdateChecker {
 
         String status = version.status == null ? "" : version.status.trim();
         return status.isBlank() || "listed".equalsIgnoreCase(status);
+    }
+
+    private static boolean isNewer(String versionNumber, String currentVersion) {
+        try {
+            Version current = SemanticVersion.parse(normalizeVersion(currentVersion));
+            return SemanticVersion.parse(normalizeVersion(versionNumber)).compareTo(current) > 0;
+        } catch (VersionParsingException exception) {
+            return false;
+        }
     }
 
     private static Instant publishedAt(ModrinthVersion version) {
