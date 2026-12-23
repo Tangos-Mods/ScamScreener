@@ -1,6 +1,5 @@
 package eu.tango.scamscreener.chat;
 
-import eu.tango.scamscreener.ScamScreenerMod;
 import eu.tango.scamscreener.config.data.RulesConfig;
 import eu.tango.scamscreener.lists.Blacklist;
 import eu.tango.scamscreener.lists.Whitelist;
@@ -149,19 +148,21 @@ class ManualChatInspectionTest {
     }
 
     private static Path reportPath() {
+        // Gradle runs the versions in parallel, each in versions/<version>.
         Path current = Path.of("").toAbsolutePath();
+        String reportName = "report-" + current.getFileName() + ".txt";
         while (current != null) {
             if (Files.exists(current.resolve("settings.gradle.kts"))) {
                 return current.resolve("build")
                     .resolve("reports")
                     .resolve("manual-chat-inspection")
-                    .resolve("report-" + ScamScreenerMod.MINECRAFT + ".txt");
+                    .resolve(reportName);
             }
 
             current = current.getParent();
         }
 
-        return Path.of("build", "reports", "manual-chat-inspection", "report-" + ScamScreenerMod.MINECRAFT + ".txt");
+        return Path.of("build", "reports", "manual-chat-inspection", reportName);
     }
 
     private static List<String> loadConfiguredMessages() throws IOException {
