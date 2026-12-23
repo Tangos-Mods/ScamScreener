@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TrainingHubClientTest {
-    private static final URI LOCAL_TEST_BASE_URI = URI.create("http://128.0.0.1/");
+    private static final URI LOCAL_TEST_BASE_URI = URI.create("http://127.0.0.1/");
     private static final Duration LOCAL_TEST_TIMEOUT = Duration.ofSeconds(2);
 
     @Test
@@ -196,13 +196,13 @@ class TrainingHubClientTest {
 
         try {
             HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
-            Assumptions.assumeTrue(response.statusCode() > 0, "local test website on 128.0.0.1 is not reachable");
+            Assumptions.assumeTrue(response.statusCode() > 0, "local test website on 127.0.0.1 is not reachable");
         } catch (ConnectException | HttpTimeoutException exception) {
-            Assumptions.assumeTrue(false, "local test website on 128.0.0.1 is not reachable");
+            Assumptions.assumeTrue(false, "local test website on 127.0.0.1 is not reachable");
         } catch (Exception exception) {
             Throwable rootCause = rootCause(exception);
             if (rootCause instanceof ConnectException) {
-                Assumptions.assumeTrue(false, "local test website on 128.0.0.1 is not reachable");
+                Assumptions.assumeTrue(false, "local test website on 127.0.0.1 is not reachable");
                 return;
             }
 
