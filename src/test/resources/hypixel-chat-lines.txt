@@ -1,0 +1,42 @@
+# Hypixel chat lines as the game receives them. Copied from real logs, names and player text are replaced.
+# type => sender => line
+# Only PLAYER lines are checked for scams, everything else has to stay out.
+
+# SkyBlock chat
+PLAYER => Sam_42 => [25] §b[MVP§c+§b] Sam_42§f: selling my hyperion, visit me
+PLAYER => Sam_42 => [146] §7Sam_42§7: my island: 10/10
+PLAYER => Sam_42 => [129] ⚡ §6[MVP§c++§6] Sam_42§f: (!) | LOWBALLING | /visit me | (!)
+PLAYER => Sam_42 => [77] Ӄ §a[VIP§6+§a] Sam_42§f: add me on discord
+PLAYER => Sam_42 => [85] §7[GHOST] §7Sam_42§7: next room please
+PLAYER => Sam_42 => [156] ᛝ [✌] [MVP+] Sam_42: one moment
+
+# party, guild and private messages
+PLAYER => Sam_42 => §9Party §8> §b[MVP§a+§b] Sam_42§f: send the coins first
+PLAYER => Sam_42 => §9Party §8> §7Sam_42§f: ready?
+PLAYER => Sam_42 => §2Guild > §b[MVP§a+§b] Sam_42 §7[GM]§f: test
+PLAYER => Sam_42 => From [MVP+] Sam_42: pay first, trust me
+
+# own messages and chat outside of SkyBlock
+SYSTEM => => To [MVP+] Sam_42: pay first, trust me
+IGNORED => => §bCo-op > §b[MVP§a+§b] Sam_42§f: are you coming?
+IGNORED => => §b[MVP§5+§b] Sam_42§f: nice cape
+UNKNOWN => => §7Sam_42§7: gg
+
+# lines from the server
+SYSTEM => => §e[NPC] §bKat§f: §b✆ §fHello?
+SYSTEM => => §e[NPC] §2Treehugger Timothy§f: §fI've just had a §cTree Protection Order §fplaced upon it!
+SYSTEM => => [BOSS] Sadan: So you made it all the way here...
+IGNORED => => [STATUE] Oruo the Omniscient: I have learned all there is to know.
+SYSTEM => => From stash: Superboom TNT
+IGNORED => => Guild > Sam_42 joined.
+SYSTEM => => §b[MVP§c+§b] Sam_42§f §6joined the lobby!
+SYSTEM => => Profile ID: 74ff3103-1a88-46d5-8841-1e2a6610d0eb
+SYSTEM => => §aYou are playing on profile: §eApple§b (Co-op)
+SYSTEM => => [Bazaar] Claimed 1,000,000 coins from selling 2x Booster Cookie at 500,000 each!
+SYSTEM => => §6[Bazaar] §eYour §6Sell Offer §efor §a5§7x §6Booster Cookie §ewas filled!
+SYSTEM => => §6[Auction] §bSam_42 §ebought §f[Lvl 66] Ocelot §efor §64,000,000 coins §lCLICK
+UNKNOWN => => You collected 170,000 coins from selling Prismarine Sinker to [VIP+] Sam_42 in an auction!
+SYSTEM => => [MVP+] Sam_42 collected an auction for 170,000 coins!
+UNKNOWN => => You have sent a trade request to Sam_42.
+UNKNOWN => => §bSam_42 §ahas sent you a trade request. §bClick here §ato accept!
+UNKNOWN => => Welcome to Hypixel SkyBlock!
